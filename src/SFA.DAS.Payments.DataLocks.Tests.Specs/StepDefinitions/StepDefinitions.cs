@@ -15,6 +15,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
     {
         private const string ApprenticeshipCreatedEventKey = nameof(ApprenticeshipCreatedEvent);
         private const string VerifyNotEmployedCompletedKey = nameof(VerifyNotEmployedCompleted);
+        private const string VerifyNotEmployedFailedKey = nameof(VerifyNotEmployedFailed);
 
         private readonly ScenarioContext scenarioContext;
         private readonly MessagingContext messagingContext;
@@ -241,6 +242,26 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
             scenarioContext.Set(message, VerifyNotEmployedCompletedKey);
         }
 
+        [When("the payments service receives a VerifyNotEmployedFailed message")]
+        public async Task WhenThePaymentsServiceReceivesAVerifyNotEmployedFailedMessageAsync()
+        {
+            var apprenticeship = GetCreatedEvent();
+
+            var request = GetPublishedRequest(apprenticeship.ApprenticeshipId);
+
+            var message = new VerifyNotEmployedFailed
+            {
+                ApprenticeshipId = apprenticeship.ApprenticeshipId,
+                CorrelationId = request.CorrelationId,
+                ULN = long.Parse(apprenticeship.Uln),
+                EmployerAccountIdentifier = apprenticeship.AccountId                
+            };
+
+            scenarioContext.Set(message, VerifyNotEmployedFailedKey);
+
+            await testSession.DASMessageContext.Send(message);
+        }
+
         [Given(@"result contains NotEmployed=(.*)")]
         [When(@"result contains NotEmployed=(.*)")]
         public async Task GivenResultContainsNotEmployedAsync(
@@ -280,6 +301,27 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
 
             verification!.PreEmploymentStatus.Should().Be((byte)expectedStatus);
         }
+
+        [Then("the stored request is updated with Pre-Employment Status set to Failed")]
+        public async Task ThenTheStoredRequestIsUpdatedWithPre_EmploymentStatusSetToFailedAsync()
+        {
+            var completedMessage = GetFailedEvent();
+
+            var expectedStatus = EmploymentValidationStatus.Failed;
+
+            var apprenticeshipId = completedMessage.ApprenticeshipId
+                                   ?? throw new InvalidOperationException(
+                                       "VerifyNotEmployedCompleted must include an ApprenticeshipId.");
+
+            await WaitForVerificationStatus(apprenticeshipId, completedMessage.CorrelationId, expectedStatus);
+
+            var verification = await GetVerificationRecord(apprenticeshipId, completedMessage.CorrelationId);
+
+            verification.Should().NotBeNull();
+
+            verification!.PreEmploymentStatus.Should().Be((byte)expectedStatus);
+        }
+
 
         private async Task PublishVerifyNotEmployedRequest(
             DateTime learningStartDate)
@@ -352,6 +394,11 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         private VerifyNotEmployedCompleted GetCompletedEvent()
         {
             return scenarioContext.Get<VerifyNotEmployedCompleted>(VerifyNotEmployedCompletedKey);
+        }
+
+        private VerifyNotEmployedFailed GetFailedEvent()
+        {
+            return scenarioContext.Get<VerifyNotEmployedFailed>(VerifyNotEmployedFailedKey);
         }
     }
 }

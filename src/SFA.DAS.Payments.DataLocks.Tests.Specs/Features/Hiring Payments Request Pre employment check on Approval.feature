@@ -50,3 +50,10 @@ When the payments service receives a VerifyNotEmployedCompleted message
 And  result contains NotEmployed=false
 And the response is matched to the stored request
 Then the stored request is updated with Pre-Employment Status set to "Employed"
+
+
+Scenario Outline: Failure response received
+Given a VerifyNotEmployed request has been published
+When the payments service receives a VerifyNotEmployedFailed message
+And the response is matched to the stored request 
+Then the stored request is updated with Pre-Employment Status set to Failed

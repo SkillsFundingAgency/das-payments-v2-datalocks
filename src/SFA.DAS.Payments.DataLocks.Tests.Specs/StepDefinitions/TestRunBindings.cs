@@ -10,8 +10,6 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         public static IEndpointInstance DASEndpoint { get; private set; }
         public static IConfiguration Config { get; private set; }
 
-        private const string TestEndpointName = "sfa-das-evs-verify-not-employed";
-
         [BeforeTestRun]
         public static async Task SetUpMessaging()
         {
