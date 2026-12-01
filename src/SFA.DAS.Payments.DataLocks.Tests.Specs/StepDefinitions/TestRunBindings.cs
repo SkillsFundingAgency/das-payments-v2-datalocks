@@ -34,13 +34,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
                     $"Connection string '{connectionName}' is missing from configuration.");
             }
 
-            var endpointName = Config["EvsEndpointName"];
-            if (string.IsNullOrWhiteSpace(endpointName))
-            {
-                throw new InvalidOperationException(
-                    "Configuration value 'EvsEndpointName' is missing.");
-            }
-            var endpointConfig = new EndpointConfiguration(endpointName);
+            var endpointConfig = new EndpointConfiguration(TestEndpointName);
 
             var conventions = endpointConfig.Conventions();
             conventions.DefiningMessagesAs(type => type.IsMessage());

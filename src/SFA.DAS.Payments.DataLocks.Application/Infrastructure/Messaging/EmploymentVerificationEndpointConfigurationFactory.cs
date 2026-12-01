@@ -1,7 +1,7 @@
-﻿using System;
-using NServiceBus;
+﻿using NServiceBus;
 using SFA.DAS.EmploymentVerificationService.Messages.Learner.Commands;
 using SFA.DAS.Payments.Core.Configuration;
+using System;
 
 namespace SFA.DAS.Payments.DataLocks.Application.Infrastructure.Messaging
 {
@@ -13,17 +13,17 @@ namespace SFA.DAS.Payments.DataLocks.Application.Infrastructure.Messaging
     public class EmploymentVerificationEndpointConfigurationFactory : IEmploymentVerificationEndpointConfigurationFactory
     {
         private readonly IConfigurationHelper configHelper;
+        private readonly IApplicationConfiguration applicationConfiguration;
 
-        public EmploymentVerificationEndpointConfigurationFactory(IConfigurationHelper configHelper)
+        public EmploymentVerificationEndpointConfigurationFactory(IConfigurationHelper configHelper, IApplicationConfiguration config)
         {
             this.configHelper = configHelper ?? throw new ArgumentNullException(nameof(configHelper));
+            this.applicationConfiguration = config ?? throw new ArgumentNullException(nameof(config));
         }
 
         public EndpointConfiguration Create()
         {
-            var endpointName = configHelper.GetSetting("EvsEndpointName");
-
-            var endpointConfiguration = new EndpointConfiguration(endpointName);
+            var endpointConfiguration = new EndpointConfiguration(applicationConfiguration.EndpointName);
 
             var conventions = endpointConfiguration.Conventions();
 
