@@ -89,7 +89,6 @@ namespace SFA.DAS.Payments.DataLocks.ApprovalsService.Infrastructure
                     t.IsAssignableTo<ApprenticeshipPausedEvent>() ||
                     t.IsAssignableTo<ApprenticeshipResumedEvent>() ||
                     t.IsAssignableTo<PaymentOrderChangedEvent>() ||
-                    t.IsAssignableTo<VerifyNotEmployed>() ||
                     t.IsAssignableTo<VerifyNotEmployedCompleted>()
                 )
                 .DefiningEventsAs(t =>
@@ -101,7 +100,6 @@ namespace SFA.DAS.Payments.DataLocks.ApprovalsService.Infrastructure
                     t.IsAssignableTo<ApprenticeshipPausedEvent>() ||
                     t.IsAssignableTo<ApprenticeshipResumedEvent>() ||
                     t.IsAssignableTo<PaymentOrderChangedEvent>() ||
-                    t.IsAssignableTo<VerifyNotEmployed>() ||
                     t.IsAssignableTo<VerifyNotEmployedCompleted>()
                 );
                 

@@ -124,7 +124,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                     DurationInDays = PreEmploymentCheckDurationDays
                 };
 
-                await employmentVerificationMessageSender.Send(message).ConfigureAwait(false);
+                await employmentVerificationMessageSender.Publish(message).ConfigureAwait(false);
 
                 logger.LogInfo($"Published VerifyNotEmployed message for apprenticeship {createdEvent.ApprenticeshipId}. Employment check start date: {employmentStartDate:yyyy-MM-dd}.");
             }

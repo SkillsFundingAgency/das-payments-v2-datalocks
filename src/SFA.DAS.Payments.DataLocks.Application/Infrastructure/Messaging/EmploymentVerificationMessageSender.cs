@@ -2,38 +2,34 @@ using System;
 using System.Threading.Tasks;
 using NServiceBus;
 using SFA.DAS.EmploymentVerificationService.Messages.Learner.Commands;
-using SFA.DAS.Payments.Core.Configuration;
 
 namespace SFA.DAS.Payments.DataLocks.Application.Infrastructure.Messaging
 {
     public interface IEmploymentVerificationMessageSender
     {
-        Task Send(VerifyNotEmployed message);
+        Task Publish(VerifyNotEmployed message);
     }
 
     public class EmploymentVerificationMessageSender : IEmploymentVerificationMessageSender
     {
-        private readonly IConfigurationHelper configHelper;
         private readonly IEmploymentVerificationEndpoint endpointProvider;
-        private readonly string evsQueueName;
 
         public EmploymentVerificationMessageSender(
-            IEmploymentVerificationEndpoint endpointProvider,
-            string evsQueueName)
+            IEmploymentVerificationEndpoint endpointProvider)
         {
             this.endpointProvider = endpointProvider
                 ?? throw new ArgumentNullException(nameof(endpointProvider));
-            this.evsQueueName = evsQueueName
-                ?? throw new ArgumentNullException(nameof(evsQueueName));
         }
 
-        public async Task Send(VerifyNotEmployed message)
+        public async Task Publish(VerifyNotEmployed message)
         {
-            var endpoint = await endpointProvider.GetEndpoint();
-            var sendOptions = new SendOptions();
-            sendOptions.SetDestination(evsQueueName);
+            if (message == null)
+            {
+                throw new ArgumentNullException(nameof(message));
+            }
 
-            await endpoint.Send(message, sendOptions);
+            var endpoint = await endpointProvider.GetEndpoint().ConfigureAwait(false);
+            await endpoint.Publish(message).ConfigureAwait(false);
         }
     }
 }

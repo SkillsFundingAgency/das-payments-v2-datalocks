@@ -55,7 +55,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         {
             var message = new ApprenticeshipCreatedEvent
             {
-                ApprenticeshipId = 1830457,
+                ApprenticeshipId = testSession.GenerateId(int.MaxValue - 1) + 1,
                 StandardUId = "ST0116_1.2",
                 TrainingCourseVersion = "1.2",
                 TrainingCourseOption = "",

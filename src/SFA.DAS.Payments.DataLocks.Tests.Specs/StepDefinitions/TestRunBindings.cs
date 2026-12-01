@@ -10,6 +10,8 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         public static IEndpointInstance DASEndpoint { get; private set; }
         public static IConfiguration Config { get; private set; }
 
+        private const string TestEndpointName = "sfa-das-evs-verify-not-employed";
+
         [BeforeTestRun]
         public static async Task SetUpMessaging()
         {
@@ -25,12 +27,6 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
 
         public static async Task<IEndpointInstance> CreateEndpoint(string connectionName, bool sendOnly = false)
         {
-            var endpointName = Config["EvsQueueName"];
-            if (string.IsNullOrWhiteSpace(endpointName))
-            {
-                throw new InvalidOperationException("Configuration value 'EvsQueueName' is missing.");
-            }
-
             var connectionString = Config.GetConnectionString(connectionName);
             if (string.IsNullOrWhiteSpace(connectionString))
             {
@@ -38,8 +34,22 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
                     $"Connection string '{connectionName}' is missing from configuration.");
             }
 
+            var endpointName = Config["EvsEndpointName"];
+            if (string.IsNullOrWhiteSpace(endpointName))
+            {
+                throw new InvalidOperationException(
+                    "Configuration value 'EvsEndpointName' is missing.");
+            }
             var endpointConfig = new EndpointConfiguration(endpointName);
-            endpointConfig.Conventions().DefiningMessagesAs(type => type.IsMessage());
+
+            var conventions = endpointConfig.Conventions();
+            conventions.DefiningMessagesAs(type => type.IsMessage());
+
+            //conventions.DefiningEventsAs(type =>
+            //    type == typeof(ApprenticeshipCreatedEvent) ||
+            //    type == typeof(VerifyNotEmployed) ||
+            //    type == typeof(VerifyNotEmployedCompleted));
+
             endpointConfig.UseSerialization<NewtonsoftJsonSerializer>();
 
             if (sendOnly)

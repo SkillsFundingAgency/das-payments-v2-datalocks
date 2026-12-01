@@ -1,5 +1,6 @@
 ﻿using System;
 using NServiceBus;
+using SFA.DAS.EmploymentVerificationService.Messages.Learner.Commands;
 using SFA.DAS.Payments.Core.Configuration;
 
 namespace SFA.DAS.Payments.DataLocks.Application.Infrastructure.Messaging
@@ -9,39 +10,36 @@ namespace SFA.DAS.Payments.DataLocks.Application.Infrastructure.Messaging
         EndpointConfiguration Create();
     }
 
-    public class EmploymentVerificationEndpointConfigurationFactory: IEmploymentVerificationEndpointConfigurationFactory
+    public class EmploymentVerificationEndpointConfigurationFactory : IEmploymentVerificationEndpointConfigurationFactory
     {
         private readonly IConfigurationHelper configHelper;
-        private readonly IApplicationConfiguration applicationConfiguration;
 
-        public EmploymentVerificationEndpointConfigurationFactory(
-            IConfigurationHelper configHelper,
-            IApplicationConfiguration config)
+        public EmploymentVerificationEndpointConfigurationFactory(IConfigurationHelper configHelper)
         {
             this.configHelper = configHelper ?? throw new ArgumentNullException(nameof(configHelper));
-            this.applicationConfiguration = config ?? throw new ArgumentNullException(nameof(config));
         }
 
         public EndpointConfiguration Create()
         {
-            var endpointConfiguration = new EndpointConfiguration(applicationConfiguration.EndpointName);
+            var endpointName = configHelper.GetSetting("EvsEndpointName");
+
+            var endpointConfiguration = new EndpointConfiguration(endpointName);
 
             var conventions = endpointConfiguration.Conventions();
 
-            conventions.DefiningMessagesAs(type =>
-                (type.Namespace?.StartsWith("SFA.DAS.EmploymentVerificationService") ?? false)
-                && (type.Namespace?.Contains(".Messages") ?? false));
+            //conventions.DefiningMessagesAs(type =>
+            //    (type.Namespace?.StartsWith("SFA.DAS.EmploymentVerificationService") ?? false)
+            //    && (type.Namespace?.Contains(".Messages") ?? false));
 
             conventions.DefiningCommandsAs(type =>
-                (type.Namespace?.StartsWith("SFA.DAS.EmploymentVerificationService") ?? false)
+                type != typeof(VerifyNotEmployed)
+                && (type.Namespace?.StartsWith("SFA.DAS.EmploymentVerificationService") ?? false)
                 && (type.Namespace?.Contains(".Commands") ?? false));
 
             conventions.DefiningEventsAs(type =>
-                (type.Namespace?.StartsWith("SFA.DAS.EmploymentVerificationService") ?? false)
-                && (
-                    (type.Namespace?.Contains(".Events") ?? false) ||
-                    (type.Namespace?.Contains(".Core") ?? false)
-                ));
+                type == typeof(VerifyNotEmployed)
+                || ((type.Namespace?.StartsWith("SFA.DAS.EmploymentVerificationService") ?? false)
+                    && (type.Namespace?.Contains(".Events") ?? false)));
 
             endpointConfiguration.UseSerialization<NewtonsoftJsonSerializer>();
 

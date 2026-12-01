@@ -37,7 +37,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 .Returns(Task.CompletedTask);
 
             employmentVerificationRequestService
-                .Setup(sender => sender.Send(It.IsAny<VerifyNotEmployed>()))
+                .Setup(sender => sender.Publish(It.IsAny<VerifyNotEmployed>()))
                 .Returns(Task.CompletedTask);
 
             SetupMappedModel(isLevyPayer: false);
@@ -136,7 +136,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             pendingModel.SecondHiringGrantStatus.Should().Be((byte)EmploymentValidationStatus.NotChecked);
 
             employmentVerificationRequestService.Verify(
-                sender => sender.Send(It.Is<VerifyNotEmployed>(message =>
+                sender => sender.Publish(It.Is<VerifyNotEmployed>(message =>
                     message.ApprenticeshipId == 123 &&
                     message.ULN == 456789 &&
                     message.EmployerAccountIdentifier == 987 &&
@@ -154,7 +154,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 CreateEvent(new DateTime(2026, 10, 2), new DateTime(2001, 10, 3)));
 
             employmentVerificationRequestService.Verify(
-                sender => sender.Send(It.Is<VerifyNotEmployed>(message =>
+                sender => sender.Publish(It.Is<VerifyNotEmployed>(message =>
                     message.ApprenticeshipId == 123 &&
                     message.ULN == 456789 &&
                     message.EmployerAccountIdentifier == 987 &&
@@ -291,7 +291,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         private void VerifyNoVerificationRequestPublished()
         {
             employmentVerificationRequestService.Verify(
-                sender => sender.Send(It.IsAny<VerifyNotEmployed>()),
+                sender => sender.Publish(It.IsAny<VerifyNotEmployed>()),
                 Times.Never);
         }
     }
