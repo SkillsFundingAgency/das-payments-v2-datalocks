@@ -26,12 +26,6 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data.Configurations
             builder.Property(x => x.SecondHiringGrantCorrelationId).HasColumnName("SecondHiringGrantCorrelationId");
             builder.Property(x => x.CreationDate).HasColumnName("CreationDate").IsRequired();
             builder.Property(x => x.UpdateDate).HasColumnName("UpdateDate").IsRequired();
-
-            builder.HasIndex(x => x.ApprenticeshipId).IsUnique();
-
-            builder.HasOne<ApprenticeshipModel>()
-                .WithOne()
-                .HasForeignKey<ApprenticeshipEmploymentVerificationModel>(x => x.ApprenticeshipId);
         }
     }
 }

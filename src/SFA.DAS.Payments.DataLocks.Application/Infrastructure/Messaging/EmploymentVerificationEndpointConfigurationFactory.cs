@@ -27,10 +27,6 @@ namespace SFA.DAS.Payments.DataLocks.Application.Infrastructure.Messaging
 
             var conventions = endpointConfiguration.Conventions();
 
-            //conventions.DefiningMessagesAs(type =>
-            //    (type.Namespace?.StartsWith("SFA.DAS.EmploymentVerificationService") ?? false)
-            //    && (type.Namespace?.Contains(".Messages") ?? false));
-
             conventions.DefiningCommandsAs(type =>
                 type != typeof(VerifyNotEmployed)
                 && (type.Namespace?.StartsWith("SFA.DAS.EmploymentVerificationService") ?? false)

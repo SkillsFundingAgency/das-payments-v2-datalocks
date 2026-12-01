@@ -25,7 +25,7 @@
 		<PackageReference Include="SFA.DAS.CommitmentsV2.Messages" Version="100.0.213" />
 		<PackageReference Include="SFA.DAS.CommitmentsV2.Types" Version="100.0.213" />
 
-
+		<PackageReference Include="UUIDNext" Version="4.2.4" />
 
 		<PackageReference Include="SFA.DAS.EmploymentVerificationService.Messages" Version="0.1.6-prerelease-61" />
 	</ItemGroup>

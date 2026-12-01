@@ -45,11 +45,6 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
             var conventions = endpointConfig.Conventions();
             conventions.DefiningMessagesAs(type => type.IsMessage());
 
-            //conventions.DefiningEventsAs(type =>
-            //    type == typeof(ApprenticeshipCreatedEvent) ||
-            //    type == typeof(VerifyNotEmployed) ||
-            //    type == typeof(VerifyNotEmployedCompleted));
-
             endpointConfig.UseSerialization<NewtonsoftJsonSerializer>();
 
             if (sendOnly)
