@@ -117,18 +117,8 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
             scenarioContext.Set(message, ApprenticeshipCreatedEventKey);
         }
 
-        [Given("the learning start date is on or after {int}nd Oct {int}")]
+        [Given("the learning start date is on {int} Oct {int}")]
         public void WhenTheLearningStartDateIsOnOrAfterNdOct(int day, int year)
-        {
-            var message = GetCreatedEvent();
-
-            message.StartDate = new DateTime(year, 10, day);
-
-            scenarioContext.Set(message, ApprenticeshipCreatedEventKey);
-        }
-
-        [Given("the learning start date is on {int}st Oct {int}")]
-        public void GivenTheLearningStartDateIsOnStOct(int day, int year)
         {
             var message = GetCreatedEvent();
 

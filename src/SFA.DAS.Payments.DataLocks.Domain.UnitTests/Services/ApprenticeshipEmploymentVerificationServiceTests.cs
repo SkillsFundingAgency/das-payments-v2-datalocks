@@ -34,14 +34,14 @@ namespace SFA.DAS.Payments.DataLocks.Domain.UnitTests.Services
             };
 
             repository
-                .Setup(x => x.GetByCorrelationIdAndApprenticeshipId(correlationId, apprenticeshipId))
+                .Setup(x => x.GetByPreEmploymentCorrelationId(correlationId))
                 .ReturnsAsync(expected);
 
-            var result = await sut.GetByCorrelationIdAndApprenticeshipId(correlationId, apprenticeshipId);
+            var result = await sut.GetByPreEmploymentCorrelationId(correlationId);
 
             result.Should().BeSameAs(expected);
             repository.Verify(
-                x => x.GetByCorrelationIdAndApprenticeshipId(correlationId, apprenticeshipId),
+                x => x.GetByPreEmploymentCorrelationId(correlationId),
                 Times.Once);
         }
 

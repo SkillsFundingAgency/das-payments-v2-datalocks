@@ -260,7 +260,6 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         {
             return new ApprenticeshipHiringPaymentProcessor(
                 logger.Object,
-                mapper.Object,
                 employmentVerificationRequestService.Object,
                 employmentVerificationService.Object);
         }

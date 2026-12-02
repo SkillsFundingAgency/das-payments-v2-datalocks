@@ -1,18 +1,15 @@
-using AutoMapper;
-using SFA.DAS.CommitmentsV2.Messages.Events;
-using SFA.DAS.EmploymentVerificationService.Messages.Learner.Commands;
-using SFA.DAS.EmploymentVerificationService.Messages.Learner.Events;
-using SFA.DAS.Payments.Application.Infrastructure.Logging;
-using SFA.DAS.Payments.Application.Messaging;
-using SFA.DAS.Payments.DataLocks.Application.Infrastructure.Messaging;
-using SFA.DAS.Payments.DataLocks.Domain.Services.Apprenticeships;
-using SFA.DAS.Payments.DataLocks.Messages.Events;
-using SFA.DAS.Payments.Model.Core.Entities;
 using System;
 using System.Globalization;
 using System.Reflection;
 using System.Threading.Tasks;
 using UUIDNext;
+using SFA.DAS.CommitmentsV2.Messages.Events;
+using SFA.DAS.EmploymentVerificationService.Messages.Learner.Commands;
+using SFA.DAS.EmploymentVerificationService.Messages.Learner.Events;
+using SFA.DAS.Payments.Application.Infrastructure.Logging;
+using SFA.DAS.Payments.DataLocks.Application.Infrastructure.Messaging;
+using SFA.DAS.Payments.DataLocks.Domain.Services.Apprenticeships;
+using SFA.DAS.Payments.Model.Core.Entities;
 
 namespace SFA.DAS.Payments.DataLocks.Application.Services
 {
@@ -25,7 +22,6 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
     public class ApprenticeshipHiringPaymentProcessor : IApprenticeshipHiringPaymentProcessor
     {
         private readonly IPaymentLogger logger;
-        private readonly IMapper mapper;
         private readonly IEmploymentVerificationMessageSender employmentVerificationMessageSender;
         private readonly IApprenticeshipEmploymentVerificationService employmentVerificationService;
 
@@ -38,12 +34,10 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
 
         public ApprenticeshipHiringPaymentProcessor(
             IPaymentLogger logger,
-            IMapper mapper,
             IEmploymentVerificationMessageSender employmentVerificationMessageSender,
             IApprenticeshipEmploymentVerificationService employmentVerificationService)
         {
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
-            this.mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
             this.employmentVerificationMessageSender = employmentVerificationMessageSender
                 ?? throw new ArgumentNullException(nameof(employmentVerificationMessageSender));
             this.employmentVerificationService = employmentVerificationService

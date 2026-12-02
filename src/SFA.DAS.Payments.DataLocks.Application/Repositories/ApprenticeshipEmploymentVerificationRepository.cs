@@ -17,11 +17,10 @@ namespace SFA.DAS.Payments.DataLocks.Application.Repositories
             this.dataContext = dataContext;
         }
 
-        public async Task<ApprenticeshipEmploymentVerificationModel> GetByCorrelationIdAndApprenticeshipId(Guid correlationId, long apprenticeshipId)
+        public async Task<ApprenticeshipEmploymentVerificationModel> GetByPreEmploymentCorrelationId(Guid correlationId)
         {
             return await dataContext.ApprenticeshipEmploymentVerification
                 .FirstOrDefaultAsync(x =>
-                    x.ApprenticeshipId == apprenticeshipId &&
                     x.PreEmploymentCorrelationId == correlationId)
                 .ConfigureAwait(false);
         }
