@@ -140,7 +140,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                     message.ApprenticeshipId == 123 &&
                     message.ULN == 456789 &&
                     message.EmployerAccountIdentifier == 987 &&
-                    message.StartDate == new DateTime(2026, 7, 1) &&
+                    message.StartDate == new DateTime(2026, 5, 1) &&
                     message.DurationInDays == 60 &&
                     message.Reference ==
                         "Apprenticeship Hiring Payment Eligibility Check - ApprenticeshipId:123")),

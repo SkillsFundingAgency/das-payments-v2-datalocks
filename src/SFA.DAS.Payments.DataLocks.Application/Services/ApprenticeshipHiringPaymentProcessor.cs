@@ -30,7 +30,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
         private const int PreEmploymentCheckDurationDays = 60;
 
         private static readonly DateTime EarliestEligibleLearningStartDate = new DateTime(2026, 10, 1);
-        private static readonly DateTime SpecialCaseEmploymentCheckStartDate = new DateTime(2026, 7, 1);
+        private static readonly DateTime SpecialCaseEmploymentCheckStartDate = new DateTime(2026, 5, 1);
 
         public ApprenticeshipHiringPaymentProcessor(
             IPaymentLogger logger,

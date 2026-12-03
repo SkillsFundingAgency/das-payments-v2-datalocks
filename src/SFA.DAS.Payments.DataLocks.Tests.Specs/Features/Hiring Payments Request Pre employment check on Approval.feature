@@ -31,7 +31,7 @@ Then the payments service creates and publishes a VerifyNotEmployed request with
 | ULN                                | Uln                                           |
 | ApprenticeshipId                   | ApprenticeshipId                              |
 | EmployerAccountIdentifier          | AccountId                                     |
-| StartDate                          | 01/07/2026						             |
+| StartDate                          | 01/05/2026						             |
 | DurationInDays                     | 60                                            |
 And  the payments service stores the request details with a status of "Pending"
 
