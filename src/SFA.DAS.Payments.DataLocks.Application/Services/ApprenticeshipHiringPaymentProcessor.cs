@@ -173,8 +173,6 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                     throw new ArgumentNullException(nameof(failedMessage));
                 }
 
-                logger.LogDebug($"Processing VerifyNotEmployedFailed for Apprenticeship id: {failedMessage.ApprenticeshipId}, CorrelationId: {failedMessage.CorrelationId}.");
-
                 var status = EmploymentValidationStatus.Failed;
 
                 var updated = await employmentVerificationService
@@ -185,13 +183,11 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                 {
                     logger.LogWarning($"Unable to find an employment verification record for Apprenticeship id: {failedMessage.ApprenticeshipId} and CorrelationId: {failedMessage.CorrelationId}.");
                     return;
-                }
-
-                logger.LogInfo($"Employment verification failed for apprenticeship {failedMessage.ApprenticeshipId}. FailureId {failedMessage.FailureId}, FailureReason - {failedMessage.FailureReason}.");
+                }                
             }
             catch (Exception ex)
             {
-                logger.LogError($"Error processing VerifyNotEmployedFailed for Apprenticeship id: {failedMessage?.ApprenticeshipId}. Error: {ex.Message}", ex);
+                logger.LogError($"Error processing VerifyNotEmployedFailed. Apprenticeship id: {failedMessage?.ApprenticeshipId}, CorrelationId: {failedMessage.CorrelationId}. Error: {ex.Message}", ex);
                 throw;
             }
         }
