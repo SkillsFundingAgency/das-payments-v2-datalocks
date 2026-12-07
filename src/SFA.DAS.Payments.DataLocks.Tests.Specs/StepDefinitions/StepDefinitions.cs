@@ -50,6 +50,9 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
             var apprenticeship = GetCreatedEvent();
 
             await testSession.DataContext
+                .ClearApprenticeshipEmploymentVerificationHistoryAsync(apprenticeship.ApprenticeshipId);
+
+            await testSession.DataContext
                 .ClearApprenticeshipEmploymentVerificationAsync(apprenticeship.ApprenticeshipId);
 
             await testSession.DataContext
