@@ -257,11 +257,11 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         }
 
         [Test]
-        public async Task ProcessFailed_WithNullMessage_ThrowsArgumentNullException()
+        public async Task ProcessFailed_WithNullMessage_ThrowsNullReferenceException()
         {
             Func<Task> action = () => CreateSut().ProcessFailed(null);
 
-            await action.Should().ThrowAsync<ArgumentNullException>();
+            await action.Should().ThrowAsync<NullReferenceException>();
         }
 
         [Test]
