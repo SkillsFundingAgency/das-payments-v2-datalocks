@@ -105,15 +105,11 @@ namespace SFA.DAS.Payments.DataLocks.ApprovalsService.Infrastructure
                     t.IsAssignableTo<VerifyNotEmployedFailed>()
                 );
 
-            //var persistence = endpointConfiguration.UsePersistence<AzureStoragePersistence>();
-            //persistence.ConnectionString(config.StorageConnectionString);
 
-            //endpointConfiguration.DisableFeature<TimeoutManager>();
             var transport = endpointConfiguration.UseTransport<AzureServiceBusTransport>();
             transport
                 .ConnectionString(configHelper.GetConnectionString("DASServiceBusConnectionString"))
                 .Transactions(TransportTransactionMode.ReceiveOnly)
-                //                .RuleNameShortener(ruleName => ruleName.Split('.').LastOrDefault() ?? ruleName);
                 .SubscriptionRuleNamingConvention(messageType =>
                     messageType.FullName?.Split('.').LastOrDefault() ?? messageType.Name);
             endpointConfiguration.SendFailedMessagesTo(config.FailedMessagesQueue);
