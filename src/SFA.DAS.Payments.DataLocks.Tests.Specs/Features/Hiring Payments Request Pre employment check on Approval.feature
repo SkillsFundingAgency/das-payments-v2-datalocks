@@ -50,3 +50,26 @@ When the payments service receives a VerifyNotEmployedCompleted message
 And  result contains NotEmployed=false
 And the response is matched to the stored request
 Then the stored request is updated with Pre-Employment Status set to "Employed"
+
+
+Scenario Outline: Failure response received
+Given a VerifyNotEmployed request has been published
+When the payments service receives a VerifyNotEmployedFailed message
+And the response is matched to the stored request 
+Then the stored request is updated with Pre-Employment Status set to "Failed"
+
+
+Scenario Outline: VerifyNotEmployedCompleted event is processed
+Given a VerifyNotEmployed request has been published previously
+And the details of that request are currently stored in the SQL table
+When the VerifyNotEmployedCompleted event is processed
+And the SQL table is updated with the response details
+Then the previously stored record is copied to the history table
+
+
+Scenario Outline: VerifyNotEmployedFailed event is processed
+Given a VerifyNotEmployed request has been published previously
+And the details of that request are currently stored in the SQL table
+When the VerifyNotEmployedFailed event is processed
+And the SQL table is updated with the response details
+Then the previously stored record is copied to the history table

@@ -15,6 +15,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
         private readonly string connectionString;
 
         public virtual DbSet<ApprenticeshipEmploymentVerificationModel> ApprenticeshipEmploymentVerification { get; set; }
+        public virtual DbSet<ApprenticeshipEmploymentVerificationHistoryModel> ApprenticeshipEmploymentVerificationHistory { get; set; }
         public virtual DbSet<ApprenticeshipModel> Apprenticeship { get; set; }
 
         public TestSessionDataContext(string connectionString)
@@ -45,7 +46,11 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
                 {
                     ApprenticeshipId = apprenticeshipId,
                     PreEmploymentCorrelationId = correlationId,
-                    PreEmploymentStatus = (byte)status
+                    PreEmploymentStatus = (byte)status,
+                    FirstHiringGrantCorrelationId = null,
+                    FirstHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked,
+                    SecondHiringGrantCorrelationId = null,
+                    SecondHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked
                 });
 
             await SaveChangesAsync();
@@ -70,6 +75,16 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
                 .ToListAsync();
 
             ApprenticeshipEmploymentVerification.RemoveRange(records);
+            await SaveChangesAsync();
+        }
+
+        public async Task ClearApprenticeshipEmploymentVerificationHistoryAsync(long apprenticeshipId)
+        {
+            var records = await ApprenticeshipEmploymentVerificationHistory
+                .Where(x => x.ApprenticeshipId == apprenticeshipId)
+                .ToListAsync();
+
+            ApprenticeshipEmploymentVerificationHistory.RemoveRange(records);
             await SaveChangesAsync();
         }
 

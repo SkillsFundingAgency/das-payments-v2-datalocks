@@ -44,8 +44,22 @@ namespace SFA.DAS.Payments.DataLocks.Application.Repositories
                 return false;
             }
 
+            var history = new ApprenticeshipEmploymentVerificationHistoryModel
+            {
+                ApprenticeshipId = record.ApprenticeshipId,
+                PreEmploymentStatus = record.PreEmploymentStatus,
+                PreEmploymentCorrelationId = record.PreEmploymentCorrelationId,
+                FirstHiringGrantStatus = record.FirstHiringGrantStatus,
+                FirstHiringGrantCorrelationId = record.FirstHiringGrantCorrelationId,
+                SecondHiringGrantStatus = record.SecondHiringGrantStatus,
+                SecondHiringGrantCorrelationId = record.SecondHiringGrantCorrelationId,
+                CreationDate = record.CreationDate,
+                UpdateDate = DateTime.UtcNow
+            };
+
+            dataContext.ApprenticeshipEmploymentVerificationHistory.Add(history);
+
             record.PreEmploymentStatus = (byte)status;
-            record.UpdateDate = DateTime.UtcNow;
 
             await dataContext.SaveChangesAsync().ConfigureAwait(false);
 
