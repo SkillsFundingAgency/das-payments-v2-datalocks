@@ -22,5 +22,7 @@ public class ApprenticeshipConfiguration
         builder.Property(x => x.IsLevyPayer).IsRequired();
         builder.Property(x => x.CreationDate).IsRequired();
         builder.Property(x => x.ApprenticeshipEmployerType).IsRequired();
+
+        builder.HasMany(x => x.ApprenticeshipPriceEpisodes).WithOne().HasForeignKey(p => p.ApprenticeshipId);
     }
 }

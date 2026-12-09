@@ -10,5 +10,7 @@ namespace SFA.DAS.Payments.DataLocks.Domain.Services.Apprenticeships
         Task<ApprenticeshipEmploymentVerificationModel> GetByPreEmploymentCorrelationId(Guid correlationId);
         Task Add(ApprenticeshipEmploymentVerificationModel request);
         Task<bool> SetPreEmploymentStatus(Guid correlationId, long apprenticeshipId, EmploymentValidationStatus status);
+        Task<ApprenticeshipEmploymentVerificationModel> GetByApprenticeshipId(long apprenticeshipId);
+        Task<bool> ResetPreEmployment(long apprenticeshipId, Guid correlationId);
     }
 }

@@ -26,12 +26,15 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
         private readonly IOnProgrammeAndIncentiveEarningPeriodsValidationProcessor onProgrammeAndIncentiveEarningPeriodsValidationProcessor;
         private readonly IFunctionalSkillEarningPeriodsValidationProcessor functionalSkillEarningPeriodsValidationProcessor;
         private readonly IDuplicateEarningEventService duplicateEarningEventService;
+        private readonly IApprenticeshipHiringPaymentProcessor hiringPaymentProcessor;
 
         public DataLockProcessor(IMapper mapper, ILearnerMatcher learnerMatcher,
             IOnProgrammeAndIncentiveEarningPeriodsValidationProcessor onProgrammeAndIncentiveEarningPeriodsValidationProcessor,
             IFunctionalSkillEarningPeriodsValidationProcessor functionalSkillEarningPeriodsValidationProcessor,
-            IDuplicateEarningEventService duplicateEarningEventService)
+            IDuplicateEarningEventService duplicateEarningEventService,
+            IApprenticeshipHiringPaymentProcessor hiringPaymentProcessor)
         {
+            this.hiringPaymentProcessor = hiringPaymentProcessor ?? throw new ArgumentNullException(nameof(hiringPaymentProcessor));
             this.mapper = mapper;
             this.learnerMatcher = learnerMatcher;
             this.onProgrammeAndIncentiveEarningPeriodsValidationProcessor = onProgrammeAndIncentiveEarningPeriodsValidationProcessor;
@@ -76,7 +79,37 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                 dataLockEvents.Add(earningFailedDataLockEvent);
             }
 
+            await RequestPreEmploymentCheck(earningEvent, apprenticeshipsForUln).ConfigureAwait(false);
+
             return dataLockEvents;
+        }
+
+        private async Task RequestPreEmploymentCheck(
+            ApprenticeshipContractType1EarningEvent earningEvent,
+            List<ApprenticeshipModel> apprenticeshipsForUln)
+        {
+            var containsHiringEarning = earningEvent.IncentiveEarnings != null
+                && earningEvent.IncentiveEarnings.Any(x =>
+                    (x.Type == IncentiveEarningType.FirstEmployerHiringPayment || x.Type == IncentiveEarningType.SecondEmployerHiringPayment)
+                    && x.Periods != null
+                    && x.Periods.Any());
+
+            if (!containsHiringEarning)
+            {
+                return;
+            }
+
+            var apprenticeship = apprenticeshipsForUln
+                .OrderByDescending(a => a.Id)
+                .First();
+
+            await hiringPaymentProcessor.ProcessEarning(
+                apprenticeship.Id,
+                apprenticeship.Uln,
+                apprenticeship.AccountId,
+                apprenticeship.EstimatedStartDate,
+                apprenticeship.ApprenticeshipEmployerType,
+                earningEvent.AgeAtStartOfLearning).ConfigureAwait(false);
         }
 
         public async Task<List<FunctionalSkillDataLockEvent>> GetFunctionalSkillPaymentEvents(

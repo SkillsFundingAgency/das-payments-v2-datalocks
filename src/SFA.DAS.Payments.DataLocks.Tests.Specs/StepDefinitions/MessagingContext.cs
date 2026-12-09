@@ -16,5 +16,14 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         {
             await endpointInstance.Publish(message);
         }
+
+        public async Task SendToPayments<T>(T message)
+        {
+            var paymentsEndpoint = TestRunBindings.PaymentsEndpoint
+                ?? throw new InvalidOperationException(
+                    "Connection string 'ServiceBusConnectionString' is missing from configuration, so earnings cannot be sent to the Payments service bus.");
+
+            await paymentsEndpoint.Publish(message);
+        }
     }
 }
