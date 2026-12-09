@@ -10,6 +10,8 @@ namespace SFA.DAS.Payments.DataLocks.Domain.Services.Apprenticeships
         Task<ApprenticeshipEmploymentVerificationModel> GetByPreEmploymentCorrelationId(Guid correlationId);
         Task Save(ApprenticeshipEmploymentVerificationModel model);
         Task<bool> SetPreEmploymentStatus(Guid correlationId, long apprenticeshipId, EmploymentValidationStatus status);
+        Task<ApprenticeshipEmploymentVerificationModel> GetByApprenticeshipId(long apprenticeshipId);
+        Task<bool> ResetPreEmployment(long apprenticeshipId, Guid correlationId);
     }
 
     public class ApprenticeshipEmploymentVerificationService : IApprenticeshipEmploymentVerificationService
@@ -34,6 +36,16 @@ namespace SFA.DAS.Payments.DataLocks.Domain.Services.Apprenticeships
         public Task<bool> SetPreEmploymentStatus(Guid correlationId, long apprenticeshipId, EmploymentValidationStatus status)
         {
             return repository.SetPreEmploymentStatus(correlationId, apprenticeshipId, status);
+        }
+
+        public Task<ApprenticeshipEmploymentVerificationModel> GetByApprenticeshipId(long apprenticeshipId)
+        {
+            return repository.GetByApprenticeshipId(apprenticeshipId);
+        }
+
+        public Task<bool> ResetPreEmployment(long apprenticeshipId, Guid correlationId)
+        {
+            return repository.ResetPreEmployment(apprenticeshipId, correlationId);
         }
     }
 }

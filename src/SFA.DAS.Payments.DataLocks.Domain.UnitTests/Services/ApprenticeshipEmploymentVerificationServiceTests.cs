@@ -63,6 +63,39 @@ namespace SFA.DAS.Payments.DataLocks.Domain.UnitTests.Services
             repository.Verify(x => x.Add(model), Times.Once);
         }
 
+        [Test]
+        public async Task GetByApprenticeshipId_Delegates_To_Repository()
+        {
+            const long apprenticeshipId = 123;
+            var expected = new ApprenticeshipEmploymentVerificationModel { ApprenticeshipId = apprenticeshipId };
+
+            repository
+                .Setup(x => x.GetByApprenticeshipId(apprenticeshipId))
+                .ReturnsAsync(expected);
+
+            var result = await sut.GetByApprenticeshipId(apprenticeshipId);
+
+            result.Should().BeSameAs(expected);
+            repository.Verify(x => x.GetByApprenticeshipId(apprenticeshipId), Times.Once);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task ResetPreEmployment_Delegates_To_Repository(bool expectedResult)
+        {
+            var correlationId = Guid.NewGuid();
+            const long apprenticeshipId = 123;
+
+            repository
+                .Setup(x => x.ResetPreEmployment(apprenticeshipId, correlationId))
+                .ReturnsAsync(expectedResult);
+
+            var result = await sut.ResetPreEmployment(apprenticeshipId, correlationId);
+
+            result.Should().Be(expectedResult);
+            repository.Verify(x => x.ResetPreEmployment(apprenticeshipId, correlationId), Times.Once);
+        }
+
         [TestCase(EmploymentValidationStatus.NotEmployed, true)]
         [TestCase(EmploymentValidationStatus.Employed, false)]
         public async Task SetPreEmploymentStatus_DelegatesToRepository(

@@ -7,6 +7,7 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<PackageReference Include="Azure.Messaging.ServiceBus" Version="7.18.4" />
 		<PackageReference Include="Bogus" Version="35.6.3" />
 		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="6.0.32" />
 		<PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="6.0.32" />
@@ -25,6 +26,7 @@
 		<PackageReference Include="SFA.DAS.CommitmentsV2.Messages" Version="100.0.213" />
 		<PackageReference Include="SFA.DAS.CommitmentsV2.Types" Version="100.0.213" />
 		<PackageReference Include="SFA.DAS.EmploymentVerificationService.Messages" Version="0.1.6-prerelease-61" />
+		<PackageReference Include="SFA.DAS.Payments.EarningEvents.Messages" Version="2.0.15-prerelease-8" />
 	</ItemGroup>
 
 	<ItemGroup>
