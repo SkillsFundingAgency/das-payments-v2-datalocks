@@ -54,13 +54,12 @@ namespace SFA.DAS.Payments.DataLocks.Application.Repositories
                 SecondHiringGrantStatus = record.SecondHiringGrantStatus,
                 SecondHiringGrantCorrelationId = record.SecondHiringGrantCorrelationId,
                 CreationDate = record.CreationDate,
-                UpdateDate = record.UpdateDate
+                UpdateDate = DateTime.UtcNow
             };
 
             dataContext.ApprenticeshipEmploymentVerificationHistory.Add(history);
 
             record.PreEmploymentStatus = (byte)status;
-            record.UpdateDate = DateTime.UtcNow;
 
             await dataContext.SaveChangesAsync().ConfigureAwait(false);
 

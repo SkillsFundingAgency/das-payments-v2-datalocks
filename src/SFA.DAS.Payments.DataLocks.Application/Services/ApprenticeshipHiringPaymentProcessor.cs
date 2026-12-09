@@ -1,8 +1,4 @@
-using System;
-using System.Globalization;
-using System.Reflection;
-using System.Threading.Tasks;
-using UUIDNext;
+using NServiceBus.Faults;
 using SFA.DAS.CommitmentsV2.Messages.Events;
 using SFA.DAS.EmploymentVerificationService.Messages.Learner.Commands;
 using SFA.DAS.EmploymentVerificationService.Messages.Learner.Events;
@@ -10,6 +6,11 @@ using SFA.DAS.Payments.Application.Infrastructure.Logging;
 using SFA.DAS.Payments.DataLocks.Application.Infrastructure.Messaging;
 using SFA.DAS.Payments.DataLocks.Domain.Services.Apprenticeships;
 using SFA.DAS.Payments.Model.Core.Entities;
+using System;
+using System.Globalization;
+using System.Reflection;
+using System.Threading.Tasks;
+using UUIDNext;
 
 namespace SFA.DAS.Payments.DataLocks.Application.Services
 {
@@ -101,9 +102,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                     FirstHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked,
                     FirstHiringGrantCorrelationId = null,
                     SecondHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked,
-                    SecondHiringGrantCorrelationId = null,
-                    CreationDate = DateTime.UtcNow,
-                    UpdateDate = DateTime.UtcNow
+                    SecondHiringGrantCorrelationId = null
                 };
 
                 await employmentVerificationService.Save(employmentVerificationModel).ConfigureAwait(false);
@@ -137,6 +136,11 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                 if (completedMessage == null)
                 {
                     throw new ArgumentNullException(nameof(completedMessage));
+                }
+
+                if (!completedMessage.ApprenticeshipId.HasValue)
+                {
+                    throw new ArgumentException("ApprenticeshipId is required.", nameof(completedMessage));
                 }
 
                 logger.LogDebug($"Processing VerifyNotEmployedCompleted for Apprenticeship id: {completedMessage.ApprenticeshipId}, CorrelationId: {completedMessage.CorrelationId}.");
@@ -173,6 +177,11 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                     throw new ArgumentNullException(nameof(failedMessage));
                 }
 
+                if (!failedMessage.ApprenticeshipId.HasValue)
+                {
+                    throw new ArgumentException("ApprenticeshipId is required.", nameof(failedMessage));
+                }
+
                 var status = EmploymentValidationStatus.Failed;
 
                 var updated = await employmentVerificationService
@@ -183,11 +192,11 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                 {
                     logger.LogWarning($"Unable to find an employment verification record for Apprenticeship id: {failedMessage.ApprenticeshipId} and CorrelationId: {failedMessage.CorrelationId}.");
                     return;
-                }                
+                }
             }
             catch (Exception ex)
             {
-                logger.LogError($"Error processing VerifyNotEmployedFailed. Apprenticeship id: {failedMessage?.ApprenticeshipId}, CorrelationId: {failedMessage.CorrelationId}. Error: {ex.Message}", ex);
+                logger.LogError($"Error processing VerifyNotEmployedFailed. Apprenticeship id: {failedMessage?.ApprenticeshipId}, CorrelationId: {failedMessage?.CorrelationId}. Error: {ex.Message}", ex);
                 throw;
             }
         }

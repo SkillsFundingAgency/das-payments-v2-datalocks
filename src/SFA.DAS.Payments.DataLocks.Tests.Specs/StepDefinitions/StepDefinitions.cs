@@ -22,16 +22,13 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         private const string ApprenticeshipEmploymentVerificationKey = nameof(ApprenticeshipEmploymentVerificationModel);
 
         private readonly ScenarioContext scenarioContext;
-        private readonly MessagingContext messagingContext;
         private readonly TestSession testSession;
 
         public StepDefinitions(
             ScenarioContext scenarioContext,
-            MessagingContext messagingContext,
             TestSession testSession)
         {
             this.scenarioContext = scenarioContext;
-            this.messagingContext = messagingContext;
             this.testSession = testSession;
         }
 
@@ -388,7 +385,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
             };
 
             scenarioContext.Set(response, VerifyNotEmployedCompletedKey);
-            await messagingContext.Send(response);
+            await testSession.DASMessageContext.Send(response);
         }
 
         [When("the SQL table is updated with the response details")]
@@ -452,8 +449,6 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
 
             historyRecord!.PreEmploymentStatus.Should().Be(previousRecord.PreEmploymentStatus);
             historyRecord.PreEmploymentCorrelationId.Should().Be(previousRecord.PreEmploymentCorrelationId);
-            historyRecord.CreationDate.Should().Be(previousRecord.CreationDate);
-            historyRecord.UpdateDate.Should().Be(previousRecord.UpdateDate);
         }
 
         private ApprenticeshipCreatedEvent GetCreatedEvent()

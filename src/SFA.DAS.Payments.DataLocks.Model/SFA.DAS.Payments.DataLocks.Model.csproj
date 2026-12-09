@@ -3,6 +3,6 @@
 		<TargetFrameworks>net472;net6.0;net8.0</TargetFrameworks>
 	</PropertyGroup>
 	<ItemGroup>
-		<PackageReference Include="SFA.DAS.Payments.Model.Core" Version="2.8.6-prerelease-2" />
+	  <PackageReference Include="SFA.DAS.Payments.Model.Core" Version="2.11.1-prerelease-4" />
 	</ItemGroup>
 </Project>

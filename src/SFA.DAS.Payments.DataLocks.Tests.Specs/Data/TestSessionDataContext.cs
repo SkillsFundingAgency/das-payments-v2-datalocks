@@ -50,9 +50,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
                     FirstHiringGrantCorrelationId = null,
                     FirstHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked,
                     SecondHiringGrantCorrelationId = null,
-                    SecondHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked,
-                    CreationDate = DateTime.UtcNow,
-                    UpdateDate = DateTime.UtcNow
+                    SecondHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked
                 });
 
             await SaveChangesAsync();
