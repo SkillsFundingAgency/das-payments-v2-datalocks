@@ -117,6 +117,16 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
             scenarioContext.Set(message, ApprenticeshipCreatedEventKey);
         }
 
+        [Given("the employer is levy")]
+        public void WhenTheEmployerIsLevy()
+        {
+            var message = GetCreatedEvent();
+
+            message.ApprenticeshipEmployerTypeOnApproval = CommitmentsV2.Types.ApprenticeshipEmployerType.Levy;
+
+            scenarioContext.Set(message, ApprenticeshipCreatedEventKey);
+        }
+
         [Given("the learning start date is on {int} Oct {int}")]
         public void WhenTheLearningStartDateIsOnOrAfterNdOct(int day, int year)
         {
