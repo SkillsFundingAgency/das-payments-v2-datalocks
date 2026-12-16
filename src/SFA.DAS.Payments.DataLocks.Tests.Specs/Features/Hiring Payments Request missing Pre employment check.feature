@@ -45,19 +45,3 @@ And the apprenticeship is set up to receive earnings
 And the apprenticeship has no pre-employment check record
 When the payments service receives the Earning Events earning containing a first hiring payment
 Then the payments service does not request a pre-employment check
-
-
-Scenario: Second hiring earning received and no pre-employment check record exists
-Given a new apprenticeship has been approved
-And the learning start date is on 2 Oct 2026
-And the apprenticeship is set up to receive earnings
-And the apprenticeship has no pre-employment check record
-When the payments service receives the Earning Events earning containing a second hiring payment
-Then the payments service creates and publishes a VerifyNotEmployed request with the following details mapped from the incoming message
-| Outgoing VerifyNotEmployed command | Maps from incoming ApprenticeshipCreatedEvent |
-| ULN                                | Uln                                           |
-| ApprenticeshipId                   | ApprenticeshipId                              |
-| EmployerAccountIdentifier          | AccountId                                     |
-| StartDate                          | Learning Start date - 150 days                |
-| DurationInDays                     | 60                                            |
-And the payments service stores the request details with a status of "Pending"

@@ -118,7 +118,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
             var apprenticeship = GetCreatedEvent();
             var uniqueUln = Random.Shared.NextInt64(MinimumUniqueUln, MaximumUniqueUln);
             apprenticeship.Uln = uniqueUln.ToString();
-
+            
             await testSession.DataContext.AddEarningDetailsToApprenticeshipAsync(
                 apprenticeship.ApprenticeshipId,
                 uniqueUln,
