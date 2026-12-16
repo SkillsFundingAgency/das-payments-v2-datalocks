@@ -414,7 +414,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
 
             mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
-                x => x.ProcessEarning(2, Uln, 456, new DateTime(2026, 10, 2), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
+                x => x.RequestPreEmploymentCheckFromEarning(2, Uln, 456, new DateTime(2026, 10, 2), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
                 Times.Once);
         }
 
@@ -433,7 +433,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
 
             mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
-                x => x.ProcessEarning(2, Uln, 456, It.IsAny<DateTime>(), ApprenticeshipEmployerType.Levy, 19),
+                x => x.RequestPreEmploymentCheckFromEarning(2, Uln, 456, It.IsAny<DateTime>(), ApprenticeshipEmployerType.Levy, 19),
                 Times.Once);
         }
 
@@ -450,7 +450,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
 
             mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
-                x => x.ProcessEarning(2, Uln, 456, It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
+                x => x.RequestPreEmploymentCheckFromEarning(2, Uln, 456, It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
                 Times.Once);
         }
 
@@ -468,7 +468,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
 
             mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
-                x => x.ProcessEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
+                x => x.RequestPreEmploymentCheckFromEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
                 Times.Once);
         }
 
@@ -485,7 +485,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
 
             mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
-                x => x.ProcessEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
+                x => x.RequestPreEmploymentCheckFromEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
                 Times.Never);
         }
 
@@ -502,7 +502,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
 
             mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
-                x => x.ProcessEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
+                x => x.RequestPreEmploymentCheckFromEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
                 Times.Never);
         }
 
@@ -541,7 +541,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             dataLockEvents.OfType<PayableEarningEvent>().Should().BeEmpty();
 
             mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
-                x => x.ProcessEarning(2, Uln, 456, It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
+                x => x.RequestPreEmploymentCheckFromEarning(2, Uln, 456, It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
                 Times.Once);
         }
 
@@ -564,7 +564,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
 
             mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
-                x => x.ProcessEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
+                x => x.RequestPreEmploymentCheckFromEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()),
                 Times.Never);
         }
 
@@ -579,7 +579,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             SetupValidation(new List<EarningPeriod>(), new List<EarningPeriod>());
 
             mocker.Mock<IApprenticeshipHiringPaymentProcessor>()
-                .Setup(x => x.ProcessEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()))
+                .Setup(x => x.RequestPreEmploymentCheckFromEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()))
                 .ThrowsAsync(new InvalidOperationException("Request failure"));
 
             Func<Task> action = () => mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);

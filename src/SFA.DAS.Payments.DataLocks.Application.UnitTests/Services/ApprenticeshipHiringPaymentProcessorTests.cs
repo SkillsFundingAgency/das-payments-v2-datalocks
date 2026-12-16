@@ -257,7 +257,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         }
 
         [Test]
-        public async Task ProcessEarning_With_No_Record_Saves_Pending_And_Publishes()
+        public async Task RequestPreEmploymentCheckFromEarning_With_No_Record_Saves_Pending_And_Publishes()
         {
             ApprenticeshipEmploymentVerificationModel savedModel = null;
 
@@ -270,7 +270,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 .Callback<ApprenticeshipEmploymentVerificationModel>(model => savedModel = model)
                 .Returns(Task.CompletedTask);
 
-            await CreateSut().ProcessEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20);
+            await CreateSut().RequestPreEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20);
 
             savedModel.Should().NotBeNull();
             savedModel.ApprenticeshipId.Should().Be(123);
@@ -293,13 +293,13 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         }
 
         [Test]
-        public async Task ProcessEarning_For_October_1_Uses_Special_Case_Start_Date()
+        public async Task RequestPreEmploymentCheckFromEarning_For_October_1_Uses_Special_Case_Start_Date()
         {
             employmentVerificationService
                 .Setup(service => service.GetByApprenticeshipId(123))
                 .ReturnsAsync((ApprenticeshipEmploymentVerificationModel)null);
 
-            await CreateSut().ProcessEarning(123, 456789, 987, new DateTime(2026, 10, 1), ApprenticeshipEmployerType.NonLevy, 20);
+            await CreateSut().RequestPreEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 1), ApprenticeshipEmployerType.NonLevy, 20);
 
             employmentVerificationRequestService.Verify(
                 sender => sender.Publish(It.Is<VerifyNotEmployed>(message =>
@@ -308,46 +308,46 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         }
 
         [Test]
-        public async Task ProcessEarning_For_Levy_Employer_Does_Nothing()
+        public async Task RequestPreEmploymentCheckFromEarning_For_Levy_Employer_Does_Nothing()
         {
-            await CreateSut().ProcessEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.Levy, 20);
+            await CreateSut().RequestPreEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.Levy, 20);
 
             VerifyNothingLookedUpSavedOrPublished();
         }
 
         [Test]
-        public async Task ProcessEarning_For_Learning_Start_Before_October_2026_Does_Nothing()
+        public async Task RequestPreEmploymentCheckFromEarning_For_Learning_Start_Before_October_2026_Does_Nothing()
         {
-            await CreateSut().ProcessEarning(123, 456789, 987, new DateTime(2026, 9, 30), ApprenticeshipEmployerType.NonLevy, 20);
+            await CreateSut().RequestPreEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 9, 30), ApprenticeshipEmployerType.NonLevy, 20);
 
             VerifyNothingLookedUpSavedOrPublished();
         }
 
         [TestCase(25)]
         [TestCase(26)]
-        public async Task ProcessEarning_For_Learner_Aged_25_Or_Over_Does_Nothing(int age)
+        public async Task RequestPreEmploymentCheckFromEarning_For_Learner_Aged_25_Or_Over_Does_Nothing(int age)
         {
-            await CreateSut().ProcessEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, age);
+            await CreateSut().RequestPreEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, age);
 
             VerifyNothingLookedUpSavedOrPublished();
         }
 
         [Test]
-        public async Task ProcessEarning_Without_Age_At_Start_Of_Learning_Does_Nothing()
+        public async Task RequestPreEmploymentCheckFromEarning_Without_Age_At_Start_Of_Learning_Does_Nothing()
         {
-            await CreateSut().ProcessEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, null);
+            await CreateSut().RequestPreEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, null);
 
             VerifyNothingLookedUpSavedOrPublished();
         }
 
         [Test]
-        public async Task ProcessEarning_For_Learner_Aged_24_Requests_The_Check()
+        public async Task RequestPreEmploymentCheckFromEarning_For_Learner_Aged_24_Requests_The_Check()
         {
             employmentVerificationService
                 .Setup(service => service.GetByApprenticeshipId(123))
                 .ReturnsAsync((ApprenticeshipEmploymentVerificationModel)null);
 
-            await CreateSut().ProcessEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 24);
+            await CreateSut().RequestPreEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 24);
 
             employmentVerificationRequestService.Verify(
                 sender => sender.Publish(It.Is<VerifyNotEmployed>(message => message.ApprenticeshipId == 123)),
@@ -355,7 +355,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         }
 
         [Test]
-        public async Task ProcessEarning_With_Not_Checked_Record_Resets_It_And_Publishes()
+        public async Task RequestPreEmploymentCheckFromEarning_With_Not_Checked_Record_Resets_It_And_Publishes()
         {
             Guid? resetCorrelationId = null;
 
@@ -372,7 +372,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 .Callback<long, Guid>((_, correlationId) => resetCorrelationId = correlationId)
                 .ReturnsAsync(true);
 
-            await CreateSut().ProcessEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20);
+            await CreateSut().RequestPreEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20);
 
             resetCorrelationId.Should().NotBeNull();
             resetCorrelationId.Should().NotBe(Guid.Empty);
@@ -389,7 +389,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         }
 
         [Test]
-        public async Task ProcessEarning_When_Reset_Fails_Does_Not_Publish()
+        public async Task RequestPreEmploymentCheckFromEarning_When_Reset_Fails_Does_Not_Publish()
         {
             employmentVerificationService
                 .Setup(service => service.GetByApprenticeshipId(123))
@@ -403,7 +403,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 .Setup(service => service.ResetPreEmployment(123, It.IsAny<Guid>()))
                 .ReturnsAsync(false);
 
-            await CreateSut().ProcessEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20);
+            await CreateSut().RequestPreEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20);
 
             VerifyNoVerificationRequestPublished();
         }
@@ -411,7 +411,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         [TestCase(EmploymentValidationStatus.Pending)]
         [TestCase(EmploymentValidationStatus.Employed)]
         [TestCase(EmploymentValidationStatus.NotEmployed)]
-        public async Task ProcessEarning_With_Already_Requested_Record_Does_Nothing(
+        public async Task RequestPreEmploymentCheckFromEarning_With_Already_Requested_Record_Does_Nothing(
             EmploymentValidationStatus status)
         {
             employmentVerificationService
@@ -422,7 +422,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                     PreEmploymentStatus = (byte)status
                 });
 
-            await CreateSut().ProcessEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20);
+            await CreateSut().RequestPreEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20);
 
             employmentVerificationService.Verify(
                 service => service.Save(It.IsAny<ApprenticeshipEmploymentVerificationModel>()),
@@ -436,13 +436,13 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         }
 
         [Test]
-        public async Task ProcessEarning_When_Service_Throws_Rethrows_The_Exception()
+        public async Task RequestPreEmploymentCheckFromEarning_When_Service_Throws_Rethrows_The_Exception()
         {
             employmentVerificationService
                 .Setup(service => service.GetByApprenticeshipId(123))
                 .ThrowsAsync(new InvalidOperationException("Service failure"));
 
-            Func<Task> action = () => CreateSut().ProcessEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20);
+            Func<Task> action = () => CreateSut().RequestPreEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20);
 
             var exception = await action.Should().ThrowAsync<InvalidOperationException>();
             exception.Which.Message.Should().Be("Service failure");
@@ -450,7 +450,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         }
 
         [Test]
-        public async Task ProcessEarning_When_Publish_Throws_Rethrows_The_Exception()
+        public async Task RequestPreEmploymentCheckFromEarning_When_Publish_Throws_Rethrows_The_Exception()
         {
             employmentVerificationService
                 .Setup(service => service.GetByApprenticeshipId(123))
@@ -460,7 +460,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 .Setup(sender => sender.Publish(It.IsAny<VerifyNotEmployed>()))
                 .ThrowsAsync(new InvalidOperationException("Publish failure"));
 
-            Func<Task> action = () => CreateSut().ProcessEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20);
+            Func<Task> action = () => CreateSut().RequestPreEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20);
 
             await action.Should().ThrowAsync<InvalidOperationException>();
         }

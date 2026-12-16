@@ -10,7 +10,7 @@ Given a new apprenticeship has been approved
 And the learning start date is on 2 Oct 2026
 And the apprenticeship is set up to receive earnings
 And the apprenticeship has no pre-employment check record
-When the payments service receives an earning containing a first hiring payment
+When the payments service receives the Earning Events earning containing a first hiring payment
 Then the payments service creates and publishes a VerifyNotEmployed request with the following details mapped from the incoming message
 | Outgoing VerifyNotEmployed command | Maps from incoming ApprenticeshipCreatedEvent |
 | ULN                                | Uln                                           |
@@ -26,7 +26,7 @@ Given a new apprenticeship has been approved
 And the learning start date is on 2 Oct 2026
 And the apprenticeship is set up to receive earnings
 And the apprenticeship has a pre-employment check record with status "NotChecked"
-When the payments service receives an earning containing a first hiring payment
+When the payments service receives the Earning Events earning containing a first hiring payment
 Then the payments service creates and publishes a VerifyNotEmployed request with the following details mapped from the incoming message
 | Outgoing VerifyNotEmployed command | Maps from incoming ApprenticeshipCreatedEvent |
 | ULN                                | Uln                                           |
@@ -43,7 +43,7 @@ And the employer is levy
 And the learning start date is on 2 Oct 2026
 And the apprenticeship is set up to receive earnings
 And the apprenticeship has no pre-employment check record
-When the payments service receives an earning containing a first hiring payment
+When the payments service receives the Earning Events earning containing a first hiring payment
 Then the payments service does not request a pre-employment check
 
 
@@ -52,7 +52,7 @@ Given a new apprenticeship has been approved
 And the learning start date is on 2 Oct 2026
 And the apprenticeship is set up to receive earnings
 And the apprenticeship has no pre-employment check record
-When the payments service receives an earning containing a second hiring payment
+When the payments service receives the Earning Events earning containing a second hiring payment
 Then the payments service creates and publishes a VerifyNotEmployed request with the following details mapped from the incoming message
 | Outgoing VerifyNotEmployed command | Maps from incoming ApprenticeshipCreatedEvent |
 | ULN                                | Uln                                           |

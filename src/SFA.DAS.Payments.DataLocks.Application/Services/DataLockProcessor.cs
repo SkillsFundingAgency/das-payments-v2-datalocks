@@ -90,9 +90,9 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
         {
             var containsHiringEarning = earningEvent.IncentiveEarnings != null
                 && earningEvent.IncentiveEarnings.Any(x =>
-                    (x.Type == IncentiveEarningType.FirstEmployerHiringPayment || x.Type == IncentiveEarningType.SecondEmployerHiringPayment)
+                    x.Type is IncentiveEarningType.FirstEmployerHiringPayment or IncentiveEarningType.SecondEmployerHiringPayment
                     && x.Periods != null
-                    && x.Periods.Any());
+                    && x.Periods.Count != 0);
 
             if (!containsHiringEarning)
             {
@@ -103,7 +103,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                 .OrderByDescending(a => a.Id)
                 .First();
 
-            await hiringPaymentProcessor.ProcessEarning(
+            await hiringPaymentProcessor.RequestPreEmploymentCheckFromEarning(
                 apprenticeship.Id,
                 apprenticeship.Uln,
                 apprenticeship.AccountId,

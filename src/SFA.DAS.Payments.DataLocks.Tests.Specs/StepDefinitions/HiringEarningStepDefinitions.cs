@@ -14,6 +14,7 @@ using CorePriceEpisode = SFA.DAS.Payments.Model.Core.PriceEpisode;
 namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
 {
     [Binding]
+    [Scope(Tag = "hiring_earning")]
     public sealed class HiringEarningStepDefinitions
     {
         private const long StandardCode = 91;
@@ -60,23 +61,30 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
                 .ClearApprenticeshipPriceEpisodesAsync(GetCreatedEvent().ApprenticeshipId);
         }
 
-        [Given("the apprenticeship is set up to receive earnings")]
-        public async Task GivenTheApprenticeshipIsSetUpToReceiveEarnings()
+        [BeforeScenario("hiring_earning")]
+        public async Task CreateApprovedApprenticeship()
         {
-            var apprenticeship = GetCreatedEvent();
-            var uniqueUln = Random.Shared.NextInt64(MinimumUniqueUln, MaximumUniqueUln);
-            apprenticeship.Uln = uniqueUln.ToString();
+            var apprenticeship = CommonStepDefinitions.CreateApprovedApprenticeship(testSession);
+            apprenticeship.StartDate = new DateTime(2026, 10, 2);
 
-            await testSession.DataContext.AddEarningDetailsToApprenticeshipAsync(
-                apprenticeship.ApprenticeshipId,
-                uniqueUln,
-                apprenticeship.StartDate,
-                StandardCode,
-                StandardProgrammeType,
-                apprenticeship.PriceEpisodes[0].Cost,
-                apprenticeship.ApprenticeshipEmployerTypeOnApproval == CommitmentsV2.Types.ApprenticeshipEmployerType.Levy
-                    ? ApprenticeshipEmployerType.Levy
-                    : ApprenticeshipEmployerType.NonLevy);
+            await testSession.DataContext.AddApprenticeshipAsync(apprenticeship);
+
+            scenarioContext.Set(apprenticeship, ApprenticeshipCreatedEventKey);
+        }
+
+        [Given("a new apprenticeship has been approved")]
+        public void GivenANewApprenticeshipHasBeenApproved()
+        {
+        }
+
+        [Given("the learning start date is on 2 Oct 2026")]
+        public void GivenTheLearningStartDateIsOn2Oct2026()
+        {
+        }
+
+        [Given("the apprenticeship is set up to receive earnings")]
+        public void GivenTheApprenticeshipIsSetUpToReceiveEarnings()
+        {
         }
 
         [Given("the apprenticeship has no pre-employment check record")]
@@ -97,7 +105,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
                 expectedStatus);
         }
 
-        [When("the payments service receives an earning containing a {word} hiring payment")]
+        [When("the payments service receives the Earning Events earning containing a {word} hiring payment")]
         public async Task WhenThePaymentsServiceReceivesAnEarningContainingAHiringPayment(string ordinal)
         {
             var hiringType = ordinal.ToLowerInvariant() switch
@@ -107,7 +115,22 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
                 _ => throw new ArgumentException($"Unsupported hiring payment '{ordinal}'")
             };
 
-            await messagingContext.SendToPayments(CreateEarningEvent(GetCreatedEvent(), hiringType));
+            var apprenticeship = GetCreatedEvent();
+            var uniqueUln = Random.Shared.NextInt64(MinimumUniqueUln, MaximumUniqueUln);
+            apprenticeship.Uln = uniqueUln.ToString();
+
+            await testSession.DataContext.AddEarningDetailsToApprenticeshipAsync(
+                apprenticeship.ApprenticeshipId,
+                uniqueUln,
+                apprenticeship.StartDate,
+                StandardCode,
+                StandardProgrammeType,
+                apprenticeship.PriceEpisodes[0].Cost,
+                apprenticeship.ApprenticeshipEmployerTypeOnApproval == CommitmentsV2.Types.ApprenticeshipEmployerType.Levy
+                    ? ApprenticeshipEmployerType.Levy
+                    : ApprenticeshipEmployerType.NonLevy);
+
+            await messagingContext.SendToPayments(CreateEarningEvent(apprenticeship, hiringType));
         }
 
         [Then("the payments service does not request a pre-employment check")]
