@@ -15,7 +15,7 @@ stages:
    )
 
   pool:
-    name: SLD Build Pool
+    name: SLD Build Pool - CI
 
   jobs:
   - job: CleanArtifacts
