@@ -136,11 +136,11 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                 .First();
         }
 
-        private static bool HasHiringEarningWithPeriods(ApprenticeshipContractType1EarningEvent earningEvent, IncentiveEarningType type)
+        private static bool HasHiringEarningWithPeriods(ApprenticeshipContractType1EarningEvent earningEvent, params IncentiveEarningType[] types)
         {
             return earningEvent.IncentiveEarnings != null
                 && earningEvent.IncentiveEarnings.Exists(x =>
-                    x.Type == type
+                    Array.IndexOf(types, x.Type) >= 0
                     && x.Periods != null
                     && x.Periods.Count != 0);
         }
@@ -149,7 +149,10 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
             ApprenticeshipContractType1EarningEvent earningEvent,
             List<ApprenticeshipModel> apprenticeshipsForUln)
         {
-            if (GetHiringInstalments(earningEvent).Count == 0)
+            if (!HasHiringEarningWithPeriods(
+                earningEvent,
+                IncentiveEarningType.FirstEmployerHiringPayment,
+                IncentiveEarningType.SecondEmployerHiringPayment))
             {
                 return;
             }
