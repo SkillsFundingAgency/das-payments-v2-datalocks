@@ -217,7 +217,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                     return;
                 }
 
-                var instalmentStatus = GetInstalmentStatus(existing, instalment);
+                var instalmentStatus = existing.GetInstalmentStatus(instalment);
                 if (instalmentStatus != (byte)EmploymentValidationStatus.NotChecked)
                 {
                     logger.LogDebug($"{instalment} instalment employment check already requested for apprenticeship {apprenticeshipId}. Status: {(EmploymentValidationStatus)instalmentStatus}.");
@@ -247,15 +247,6 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
             }
         }
 
-        private static byte GetInstalmentStatus(ApprenticeshipEmploymentVerificationModel record, EmploymentInstalment instalment)
-        {
-            return instalment switch
-            {
-                EmploymentInstalment.First => record.FirstHiringGrantStatus,
-                EmploymentInstalment.Second => record.SecondHiringGrantStatus,
-                _ => throw new ArgumentOutOfRangeException(nameof(instalment), instalment, null)
-            };
-        }
 
         private Task PublishVerifyEmployed(Guid correlationId, long apprenticeshipId, long uln, long accountId)
         {

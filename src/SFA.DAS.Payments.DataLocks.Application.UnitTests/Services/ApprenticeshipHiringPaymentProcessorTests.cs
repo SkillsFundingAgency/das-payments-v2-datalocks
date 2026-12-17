@@ -19,6 +19,12 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
     [TestFixture]
     public class ApprenticeshipHiringPaymentProcessorTests
     {
+        private const long TestApprenticeshipId = 123;
+        private const long TestUln = 1234567890;
+        private const long TestAccountId = 987;
+        private const int EligibleAge = 20;
+        private static readonly DateTime EligibleLearningStartDate = new DateTime(2026, 10, 2);
+
         private Mock<IPaymentLogger> logger;
         private Mock<IMapper> mapper;
         private Mock<IApprenticeshipEmploymentVerificationService> employmentVerificationService;
@@ -472,7 +478,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         [Test]
         public async Task RequestInstalmentEmploymentCheckFromEarning_For_Levy_Employer_Does_Nothing()
         {
-            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.Levy, 20, EmploymentInstalment.First);
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.Levy, EligibleAge, EmploymentInstalment.First);
 
             VerifyNothingLookedUpResetOrPublishedForInstalment();
         }
@@ -480,7 +486,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         [Test]
         public async Task RequestInstalmentEmploymentCheckFromEarning_For_Learning_Start_Before_October_2026_Does_Nothing()
         {
-            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 9, 30), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, new DateTime(2026, 9, 30), ApprenticeshipEmployerType.NonLevy, EligibleAge, EmploymentInstalment.First);
 
             VerifyNothingLookedUpResetOrPublishedForInstalment();
         }
@@ -489,7 +495,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         [TestCase(26)]
         public async Task RequestInstalmentEmploymentCheckFromEarning_For_Learner_Aged_25_Or_Over_Does_Nothing(int age)
         {
-            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, age, EmploymentInstalment.First);
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, age, EmploymentInstalment.First);
 
             VerifyNothingLookedUpResetOrPublishedForInstalment();
         }
@@ -497,7 +503,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         [Test]
         public async Task RequestInstalmentEmploymentCheckFromEarning_Without_Age_At_Start_Of_Learning_Does_Nothing()
         {
-            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, null, EmploymentInstalment.First);
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, null, EmploymentInstalment.First);
 
             VerifyNothingLookedUpResetOrPublishedForInstalment();
         }
@@ -508,10 +514,10 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             SetupRecord(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
             SetupResetInstalment(EmploymentInstalment.First, true);
 
-            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 24, EmploymentInstalment.First);
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, 24, EmploymentInstalment.First);
 
             employmentVerificationRequestService.Verify(
-                sender => sender.Publish(It.Is<VerifyEmployed>(message => message.ApprenticeshipId == 123)),
+                sender => sender.Publish(It.Is<VerifyEmployed>(message => message.ApprenticeshipId == TestApprenticeshipId)),
                 Times.Once);
         }
 
@@ -519,10 +525,10 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         public async Task RequestInstalmentEmploymentCheckFromEarning_With_No_Record_Does_Nothing()
         {
             employmentVerificationService
-                .Setup(service => service.GetByApprenticeshipId(123))
+                .Setup(service => service.GetByApprenticeshipId(TestApprenticeshipId))
                 .ReturnsAsync((ApprenticeshipEmploymentVerificationModel)null);
 
-            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, EligibleAge, EmploymentInstalment.First);
 
             VerifyNoInstalmentResetOrPublish();
         }
@@ -534,7 +540,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         {
             SetupRecord(preEmploymentStatus, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
 
-            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, EligibleAge, EmploymentInstalment.First);
 
             VerifyNoInstalmentResetOrPublish();
         }
@@ -544,7 +550,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         {
             SetupRecord(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
 
-            Func<Task> act = () => CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, (EmploymentInstalment)99);
+            Func<Task> act = () => CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, EligibleAge, (EmploymentInstalment)99);
 
             await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
 
@@ -564,11 +570,11 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             SetupRecord(preEmploymentStatus, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
 
             employmentVerificationService
-                .Setup(service => service.ResetInstalment(123, It.IsAny<Guid>(), instalment))
+                .Setup(service => service.ResetInstalment(TestApprenticeshipId, It.IsAny<Guid>(), instalment))
                 .Callback<long, Guid, EmploymentInstalment>((_, correlationId, _) => resetCorrelationId = correlationId)
                 .ReturnsAsync(true);
 
-            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, instalment);
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, EligibleAge, instalment);
 
             resetCorrelationId.Should().NotBeNull();
             resetCorrelationId.Should().NotBe(Guid.Empty);
@@ -580,12 +586,12 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             employmentVerificationRequestService.Verify(
                 sender => sender.Publish(It.Is<VerifyEmployed>(message =>
                     message.CorrelationId == resetCorrelationId.Value &&
-                    message.ApprenticeshipId == 123 &&
-                    message.ULN == 456789 &&
-                    message.EmployerAccountIdentifier == 987 &&
+                    message.ApprenticeshipId == TestApprenticeshipId &&
+                    message.ULN == TestUln &&
+                    message.EmployerAccountIdentifier == TestAccountId &&
                     message.DurationInDays == 1 &&
                     message.Reference ==
-                        "Apprenticeship Hiring Payment Instalment Employment Check - ApprenticeshipId:123")),
+                        $"Apprenticeship Hiring Payment Instalment Employment Check - ApprenticeshipId:{TestApprenticeshipId}")),
                 Times.Once);
         }
 
@@ -602,7 +608,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 .Callback<VerifyEmployed>(message => published = message)
                 .Returns(Task.CompletedTask);
 
-            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, EligibleAge, EmploymentInstalment.First);
 
             published.Should().NotBeNull();
             published.StartDate.Should().BeCloseTo(DateTime.UtcNow.Date, TimeSpan.FromDays(1));
@@ -615,7 +621,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             SetupRecord(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
             SetupResetInstalment(EmploymentInstalment.First, true);
 
-            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, EligibleAge, EmploymentInstalment.First);
 
             VerifyNoVerificationRequestPublished();
             employmentVerificationService.Verify(
@@ -631,7 +637,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         {
             SetupRecord(EmploymentValidationStatus.NotEmployed, instalmentStatus, EmploymentValidationStatus.NotChecked);
 
-            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, EligibleAge, EmploymentInstalment.First);
 
             VerifyNoInstalmentResetOrPublish();
         }
@@ -642,10 +648,10 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             SetupRecord(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.Pending, EmploymentValidationStatus.NotChecked);
             SetupResetInstalment(EmploymentInstalment.Second, true);
 
-            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.Second);
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, EligibleAge, EmploymentInstalment.Second);
 
             employmentVerificationService.Verify(
-                service => service.ResetInstalment(123, It.IsAny<Guid>(), EmploymentInstalment.Second),
+                service => service.ResetInstalment(TestApprenticeshipId, It.IsAny<Guid>(), EmploymentInstalment.Second),
                 Times.Once);
 
             employmentVerificationService.Verify(
@@ -663,7 +669,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             SetupRecord(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
             SetupResetInstalment(EmploymentInstalment.First, false);
 
-            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, EligibleAge, EmploymentInstalment.First);
 
             employmentVerificationRequestService.Verify(
                 sender => sender.Publish(It.IsAny<VerifyEmployed>()),
@@ -674,10 +680,10 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         public async Task RequestInstalmentEmploymentCheckFromEarning_When_Service_Throws_Rethrows_The_Exception()
         {
             employmentVerificationService
-                .Setup(service => service.GetByApprenticeshipId(123))
+                .Setup(service => service.GetByApprenticeshipId(TestApprenticeshipId))
                 .ThrowsAsync(new InvalidOperationException("Service failure"));
 
-            Func<Task> action = () => CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+            Func<Task> action = () => CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, EligibleAge, EmploymentInstalment.First);
 
             var exception = await action.Should().ThrowAsync<InvalidOperationException>();
             exception.Which.Message.Should().Be("Service failure");
@@ -694,7 +700,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 .Setup(sender => sender.Publish(It.IsAny<VerifyEmployed>()))
                 .ThrowsAsync(new InvalidOperationException("Publish failure"));
 
-            Func<Task> action = () => CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+            Func<Task> action = () => CreateSut().RequestInstalmentEmploymentCheckFromEarning(TestApprenticeshipId, TestUln, TestAccountId, EligibleLearningStartDate, ApprenticeshipEmployerType.NonLevy, EligibleAge, EmploymentInstalment.First);
 
             await action.Should().ThrowAsync<InvalidOperationException>();
         }
@@ -727,18 +733,18 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 .ReturnsAsync(record);
 
             employmentVerificationService
-                .Setup(service => service.SetInstalmentStatus(correlationId, 123, instalment, expectedStatus))
+                .Setup(service => service.SetInstalmentStatus(correlationId, TestApprenticeshipId, instalment, expectedStatus))
                 .ReturnsAsync(true);
 
             await CreateSut().ProcessInstalmentCompleted(new VerifyEmploymentCompleted
             {
                 CorrelationId = correlationId,
-                ApprenticeshipId = 123,
+                ApprenticeshipId = TestApprenticeshipId,
                 Employed = employed
             });
 
             employmentVerificationService.Verify(
-                service => service.SetInstalmentStatus(correlationId, 123, instalment, expectedStatus),
+                service => service.SetInstalmentStatus(correlationId, TestApprenticeshipId, instalment, expectedStatus),
                 Times.Once);
 
             employmentVerificationService.Verify(
@@ -755,12 +761,12 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 .Setup(service => service.GetByInstalmentCorrelationId(correlationId))
                 .ReturnsAsync(new ApprenticeshipEmploymentVerificationModel
                 {
-                    ApprenticeshipId = 123,
+                    ApprenticeshipId = TestApprenticeshipId,
                     FirstHiringGrantCorrelationId = correlationId
                 });
 
             employmentVerificationService
-                .Setup(service => service.SetInstalmentStatus(correlationId, 123, EmploymentInstalment.First, EmploymentValidationStatus.Employed))
+                .Setup(service => service.SetInstalmentStatus(correlationId, TestApprenticeshipId, EmploymentInstalment.First, EmploymentValidationStatus.Employed))
                 .ReturnsAsync(true);
 
             await CreateSut().ProcessInstalmentCompleted(new VerifyEmploymentCompleted
@@ -771,7 +777,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             });
 
             employmentVerificationService.Verify(
-                service => service.SetInstalmentStatus(correlationId, 123, EmploymentInstalment.First, EmploymentValidationStatus.Employed),
+                service => service.SetInstalmentStatus(correlationId, TestApprenticeshipId, EmploymentInstalment.First, EmploymentValidationStatus.Employed),
                 Times.Once);
         }
 
@@ -784,7 +790,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 .Setup(service => service.GetByInstalmentCorrelationId(correlationId))
                 .ReturnsAsync(new ApprenticeshipEmploymentVerificationModel
                 {
-                    ApprenticeshipId = 123,
+                    ApprenticeshipId = TestApprenticeshipId,
                     FirstHiringGrantCorrelationId = correlationId
                 });
 
@@ -795,7 +801,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             await CreateSut().ProcessInstalmentCompleted(new VerifyEmploymentCompleted
             {
                 CorrelationId = correlationId,
-                ApprenticeshipId = 123,
+                ApprenticeshipId = TestApprenticeshipId,
                 Employed = true
             });
 
@@ -816,7 +822,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             Func<Task> action = () => CreateSut().ProcessInstalmentCompleted(new VerifyEmploymentCompleted
             {
                 CorrelationId = correlationId,
-                ApprenticeshipId = 123,
+                ApprenticeshipId = TestApprenticeshipId,
                 Employed = true
             });
 
@@ -836,25 +842,25 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 .Setup(service => service.GetByInstalmentCorrelationId(correlationId))
                 .ReturnsAsync(new ApprenticeshipEmploymentVerificationModel
                 {
-                    ApprenticeshipId = 123,
+                    ApprenticeshipId = TestApprenticeshipId,
                     SecondHiringGrantCorrelationId = correlationId
                 });
 
             employmentVerificationService
-                .Setup(service => service.SetInstalmentStatus(correlationId, 123, EmploymentInstalment.Second, EmploymentValidationStatus.NotEmployed))
+                .Setup(service => service.SetInstalmentStatus(correlationId, TestApprenticeshipId, EmploymentInstalment.Second, EmploymentValidationStatus.NotEmployed))
                 .ReturnsAsync(false);
 
             Func<Task> action = () => CreateSut().ProcessInstalmentCompleted(new VerifyEmploymentCompleted
             {
                 CorrelationId = correlationId,
-                ApprenticeshipId = 123,
+                ApprenticeshipId = TestApprenticeshipId,
                 Employed = false
             });
 
             await action.Should().NotThrowAsync();
 
             employmentVerificationService.Verify(
-                service => service.SetInstalmentStatus(correlationId, 123, EmploymentInstalment.Second, EmploymentValidationStatus.NotEmployed),
+                service => service.SetInstalmentStatus(correlationId, TestApprenticeshipId, EmploymentInstalment.Second, EmploymentValidationStatus.NotEmployed),
                 Times.Once);
         }
 
@@ -878,7 +884,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             Func<Task> action = () => CreateSut().ProcessInstalmentCompleted(new VerifyEmploymentCompleted
             {
                 CorrelationId = correlationId,
-                ApprenticeshipId = 123,
+                ApprenticeshipId = TestApprenticeshipId,
                 Employed = true
             });
 
@@ -892,10 +898,10 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             EmploymentValidationStatus secondStatus)
         {
             employmentVerificationService
-                .Setup(service => service.GetByApprenticeshipId(123))
+                .Setup(service => service.GetByApprenticeshipId(TestApprenticeshipId))
                 .ReturnsAsync(new ApprenticeshipEmploymentVerificationModel
                 {
-                    ApprenticeshipId = 123,
+                    ApprenticeshipId = TestApprenticeshipId,
                     PreEmploymentStatus = (byte)preEmploymentStatus,
                     FirstHiringGrantStatus = (byte)firstStatus,
                     SecondHiringGrantStatus = (byte)secondStatus
@@ -905,7 +911,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         private void SetupResetInstalment(EmploymentInstalment instalment, bool result)
         {
             employmentVerificationService
-                .Setup(service => service.ResetInstalment(123, It.IsAny<Guid>(), instalment))
+                .Setup(service => service.ResetInstalment(TestApprenticeshipId, It.IsAny<Guid>(), instalment))
                 .ReturnsAsync(result);
         }
 

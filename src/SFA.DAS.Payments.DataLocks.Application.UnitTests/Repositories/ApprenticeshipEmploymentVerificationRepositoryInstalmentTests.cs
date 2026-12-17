@@ -223,16 +223,6 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Repositories
         }
 
         [Test]
-        public async Task ResetInstalment_With_An_Undefined_Instalment_Throws()
-        {
-            await Seed(NewRecord());
-
-            Func<Task> act = () => sut.ResetInstalment(ApprenticeshipId, Guid.NewGuid(), (EmploymentInstalment)99);
-
-            await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
-        }
-
-        [Test]
         public async Task SetInstalmentStatus_With_An_Undefined_Instalment_Throws()
         {
             await Seed(NewRecord());

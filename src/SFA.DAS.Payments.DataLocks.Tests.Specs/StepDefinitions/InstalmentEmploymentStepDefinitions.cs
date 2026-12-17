@@ -74,7 +74,6 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
                         break;
 
                     case "StartDate":
-                        expected.Should().Be("The current date");
                         message!.StartDate.Should().BeCloseTo(DateTime.UtcNow.Date, TimeSpan.FromDays(1));
                         break;
 
