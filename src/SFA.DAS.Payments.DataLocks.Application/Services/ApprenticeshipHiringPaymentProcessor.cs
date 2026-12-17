@@ -116,21 +116,8 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
         {
             try
             {
-                if (employerType == ApprenticeshipEmployerType.Levy)
+                if (!IsEligibleForHiringPayment("Pre-employment check", apprenticeshipId, learningStartDate, employerType, ageAtStartOfLearning))
                 {
-                    logger.LogInfo($"Pre-employment check not requested for apprenticeship {apprenticeshipId} from earnings because the employer is a levy payer.");
-                    return;
-                }
-
-                if (learningStartDate.Date < EarliestEligibleLearningStartDate)
-                {
-                    logger.LogInfo($"Pre-employment check not requested for apprenticeship {apprenticeshipId} from earnings because the learning start date is before 01/10/2026.");
-                    return;
-                }
-
-                if (ageAtStartOfLearning is not < LearnerAgeThreshold)
-                {
-                    logger.LogInfo($"Pre-employment check not requested for apprenticeship {apprenticeshipId} from earnings because the learner age at learning start ({ageAtStartOfLearning?.ToString() ?? "not supplied"}) is not eligible.");
                     return;
                 }
 
@@ -182,21 +169,8 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
         {
             try
             {
-                if (employerType == ApprenticeshipEmployerType.Levy)
+                if (!IsEligibleForHiringPayment($"{instalment} instalment employment check", apprenticeshipId, learningStartDate, employerType, ageAtStartOfLearning))
                 {
-                    logger.LogInfo($"{instalment} instalment employment check not requested for apprenticeship {apprenticeshipId} from earnings because the employer is a levy payer.");
-                    return;
-                }
-
-                if (learningStartDate.Date < EarliestEligibleLearningStartDate)
-                {
-                    logger.LogInfo($"{instalment} instalment employment check not requested for apprenticeship {apprenticeshipId} from earnings because the learning start date is before 01/10/2026.");
-                    return;
-                }
-
-                if (ageAtStartOfLearning is not < LearnerAgeThreshold)
-                {
-                    logger.LogInfo($"{instalment} instalment employment check not requested for apprenticeship {apprenticeshipId} from earnings because the learner age at learning start ({ageAtStartOfLearning?.ToString() ?? "not supplied"}) is not eligible.");
                     return;
                 }
 
@@ -247,6 +221,33 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
             }
         }
 
+        private bool IsEligibleForHiringPayment(
+            string checkName,
+            long apprenticeshipId,
+            DateTime learningStartDate,
+            ApprenticeshipEmployerType employerType,
+            int? ageAtStartOfLearning)
+        {
+            if (employerType == ApprenticeshipEmployerType.Levy)
+            {
+                logger.LogInfo($"{checkName} not requested for apprenticeship {apprenticeshipId} from earnings because the employer is a levy payer.");
+                return false;
+            }
+
+            if (learningStartDate.Date < EarliestEligibleLearningStartDate)
+            {
+                logger.LogInfo($"{checkName} not requested for apprenticeship {apprenticeshipId} from earnings because the learning start date is before 01/10/2026.");
+                return false;
+            }
+
+            if (ageAtStartOfLearning is not < LearnerAgeThreshold)
+            {
+                logger.LogInfo($"{checkName} not requested for apprenticeship {apprenticeshipId} from earnings because the learner age at learning start ({ageAtStartOfLearning?.ToString() ?? "not supplied"}) is not eligible.");
+                return false;
+            }
+
+            return true;
+        }
 
         private Task PublishVerifyEmployed(Guid correlationId, long apprenticeshipId, long uln, long accountId)
         {
