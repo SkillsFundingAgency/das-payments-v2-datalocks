@@ -97,9 +97,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                 return;
             }
 
-            var apprenticeship = apprenticeshipsForUln
-                .OrderByDescending(a => a.Id)
-                .First();
+            var apprenticeship = GetLatestApprenticeship(apprenticeshipsForUln);
 
             foreach (var instalment in instalments)
             {
@@ -131,6 +129,13 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
             return instalments;
         }
 
+        private static ApprenticeshipModel GetLatestApprenticeship(List<ApprenticeshipModel> apprenticeshipsForUln)
+        {
+            return apprenticeshipsForUln
+                .OrderByDescending(a => a.Id)
+                .First();
+        }
+
         private static bool HasHiringEarningWithPeriods(ApprenticeshipContractType1EarningEvent earningEvent, IncentiveEarningType type)
         {
             return earningEvent.IncentiveEarnings != null
@@ -149,9 +154,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                 return;
             }
 
-            var apprenticeship = apprenticeshipsForUln
-                .OrderByDescending(a => a.Id)
-                .First();
+            var apprenticeship = GetLatestApprenticeship(apprenticeshipsForUln);
 
             await hiringPaymentProcessor.RequestPreEmploymentCheckFromEarning(
                 apprenticeship.Id,
