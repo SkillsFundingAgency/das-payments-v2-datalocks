@@ -18,6 +18,8 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
         Task Process(ApprenticeshipCreatedEvent createdEvent);
         Task ProcessCompleted(VerifyNotEmployedCompleted completedMessage);
         Task RequestPreEmploymentCheckFromEarning(long apprenticeshipId, long uln, long accountId, DateTime learningStartDate, ApprenticeshipEmployerType employerType, int? ageAtStartOfLearning);
+        Task RequestInstalmentEmploymentCheckFromEarning(long apprenticeshipId, long uln, long accountId, DateTime learningStartDate, ApprenticeshipEmployerType employerType, int? ageAtStartOfLearning, EmploymentInstalment instalment);
+        Task ProcessInstalmentCompleted(VerifyEmploymentCompleted completedMessage);
     }
 
     public class ApprenticeshipHiringPaymentProcessor : IApprenticeshipHiringPaymentProcessor
@@ -29,6 +31,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
         private const int LearnerAgeThreshold = 25;
         private const int MaximumPreEmploymentDays = 150;
         private const int PreEmploymentCheckDurationDays = 60;
+        private const int InstalmentEmploymentCheckDurationDays = 1;
 
         private static readonly DateTime EarliestEligibleLearningStartDate = new DateTime(2026, 10, 1);
         private static readonly DateTime SpecialCaseEmploymentCheckStartDate = new DateTime(2026, 5, 1);
@@ -175,6 +178,101 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
             }
         }
 
+        public async Task RequestInstalmentEmploymentCheckFromEarning(long apprenticeshipId, long uln, long accountId, DateTime learningStartDate, ApprenticeshipEmployerType employerType, int? ageAtStartOfLearning, EmploymentInstalment instalment)
+        {
+            try
+            {
+                if (employerType == ApprenticeshipEmployerType.Levy)
+                {
+                    logger.LogInfo($"{instalment} instalment employment check not requested for apprenticeship {apprenticeshipId} from earnings because the employer is a levy payer.");
+                    return;
+                }
+
+                if (learningStartDate.Date < EarliestEligibleLearningStartDate)
+                {
+                    logger.LogInfo($"{instalment} instalment employment check not requested for apprenticeship {apprenticeshipId} from earnings because the learning start date is before 01/10/2026.");
+                    return;
+                }
+
+                if (ageAtStartOfLearning is not < LearnerAgeThreshold)
+                {
+                    logger.LogInfo($"{instalment} instalment employment check not requested for apprenticeship {apprenticeshipId} from earnings because the learner age at learning start ({ageAtStartOfLearning?.ToString() ?? "not supplied"}) is not eligible.");
+                    return;
+                }
+
+                var existing = await employmentVerificationService
+                    .GetByApprenticeshipId(apprenticeshipId)
+                    .ConfigureAwait(false);
+
+                if (existing == null)
+                {
+                    logger.LogDebug($"{instalment} instalment employment check not requested for apprenticeship {apprenticeshipId} because no pre-employment check has been recorded.");
+                    return;
+                }
+
+                var preEmploymentStatus = (EmploymentValidationStatus)existing.PreEmploymentStatus;
+                if (preEmploymentStatus is not (EmploymentValidationStatus.Employed or EmploymentValidationStatus.NotEmployed))
+                {
+                    logger.LogDebug($"{instalment} instalment employment check not requested for apprenticeship {apprenticeshipId} because the pre-employment result is not available. Status: {preEmploymentStatus}.");
+                    return;
+                }
+
+                var instalmentStatus = GetInstalmentStatus(existing, instalment);
+                if (instalmentStatus != (byte)EmploymentValidationStatus.NotChecked)
+                {
+                    logger.LogDebug($"{instalment} instalment employment check already requested for apprenticeship {apprenticeshipId}. Status: {(EmploymentValidationStatus)instalmentStatus}.");
+                    return;
+                }
+
+                var correlationId = Uuid.NewDatabaseFriendly(Database.SqlServer);
+
+                var reset = await employmentVerificationService
+                    .ResetInstalment(apprenticeshipId, correlationId, instalment)
+                    .ConfigureAwait(false);
+
+                if (!reset)
+                {
+                    logger.LogWarning($"Unable to reset the {instalment} instalment employment check for apprenticeship {apprenticeshipId}. No request was published.");
+                    return;
+                }
+
+                await PublishVerifyEmployed(correlationId, apprenticeshipId, uln, accountId).ConfigureAwait(false);
+
+                logger.LogInfo($"Published VerifyEmployed message for apprenticeship {apprenticeshipId} ({instalment} instalment) from earnings.");
+            }
+            catch (Exception ex)
+            {
+                logger.LogError($"Error requesting the {instalment} instalment employment check for apprenticeship {apprenticeshipId} from earnings. Error: {ex.Message}", ex);
+                throw;
+            }
+        }
+
+        private static byte GetInstalmentStatus(ApprenticeshipEmploymentVerificationModel record, EmploymentInstalment instalment)
+        {
+            return instalment switch
+            {
+                EmploymentInstalment.First => record.FirstHiringGrantStatus,
+                EmploymentInstalment.Second => record.SecondHiringGrantStatus,
+                _ => throw new ArgumentOutOfRangeException(nameof(instalment), instalment, null)
+            };
+        }
+
+        private Task PublishVerifyEmployed(Guid correlationId, long apprenticeshipId, long uln, long accountId)
+        {
+            var message = new VerifyEmployed
+            {
+                CorrelationId = correlationId,
+                ApprenticeshipId = apprenticeshipId,
+                ULN = uln,
+                EmployerAccountIdentifier = accountId,
+                StartDate = DateTime.UtcNow.Date,
+                Reference = $"Apprenticeship Hiring Payment Instalment Employment Check - ApprenticeshipId:{apprenticeshipId}",
+                DurationInDays = InstalmentEmploymentCheckDurationDays
+            };
+
+            return employmentVerificationMessageSender.Publish(message);
+        }
+
         private static DateTime CalculateEmploymentStartDate(DateTime learningStartDate)
         {
             return learningStartDate.Date == EarliestEligibleLearningStartDate
@@ -212,6 +310,54 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
             };
 
             return employmentVerificationMessageSender.Publish(message);
+        }
+
+        public async Task ProcessInstalmentCompleted(VerifyEmploymentCompleted completedMessage)
+        {
+            try
+            {
+                if (completedMessage == null)
+                {
+                    throw new ArgumentNullException(nameof(completedMessage));
+                }
+
+                logger.LogDebug($"Processing VerifyEmploymentCompleted for Apprenticeship id: {completedMessage.ApprenticeshipId}, CorrelationId: {completedMessage.CorrelationId}.");
+
+                var record = await employmentVerificationService
+                    .GetByInstalmentCorrelationId(completedMessage.CorrelationId)
+                    .ConfigureAwait(false);
+
+                if (record == null)
+                {
+                    logger.LogWarning($"Unable to find an instalment employment verification record for Apprenticeship id: {completedMessage.ApprenticeshipId} and CorrelationId: {completedMessage.CorrelationId}.");
+                    return;
+                }
+
+                var instalment = record.FirstHiringGrantCorrelationId == completedMessage.CorrelationId
+                    ? EmploymentInstalment.First
+                    : EmploymentInstalment.Second;
+
+                var status = completedMessage.Employed
+                    ? EmploymentValidationStatus.Employed
+                    : EmploymentValidationStatus.NotEmployed;
+
+                var updated = await employmentVerificationService
+                    .SetInstalmentStatus(completedMessage.CorrelationId, record.ApprenticeshipId, instalment, status)
+                    .ConfigureAwait(false);
+
+                if (!updated)
+                {
+                    logger.LogWarning($"Unable to update the {instalment} instalment employment status for Apprenticeship id: {record.ApprenticeshipId} and CorrelationId: {completedMessage.CorrelationId}.");
+                    return;
+                }
+
+                logger.LogInfo($"Instalment employment verification completed for apprenticeship {record.ApprenticeshipId}. {instalment} instalment status updated to {status}.");
+            }
+            catch (Exception ex)
+            {
+                logger.LogError($"Error processing VerifyEmploymentCompleted for Apprenticeship id: {completedMessage?.ApprenticeshipId}. Error: {ex.Message}", ex);
+                throw;
+            }
         }
 
         public async Task ProcessCompleted(VerifyNotEmployedCompleted completedMessage)

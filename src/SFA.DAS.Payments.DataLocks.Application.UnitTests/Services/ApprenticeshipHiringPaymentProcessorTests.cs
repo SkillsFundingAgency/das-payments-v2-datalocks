@@ -40,6 +40,10 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 .Setup(sender => sender.Publish(It.IsAny<VerifyNotEmployed>()))
                 .Returns(Task.CompletedTask);
 
+            employmentVerificationRequestService
+                .Setup(sender => sender.Publish(It.IsAny<VerifyEmployed>()))
+                .Returns(Task.CompletedTask);
+
             SetupMappedModel(isLevyPayer: false);
         }
 
@@ -463,6 +467,466 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             Func<Task> action = () => CreateSut().RequestPreEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20);
 
             await action.Should().ThrowAsync<InvalidOperationException>();
+        }
+
+        [Test]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_For_Levy_Employer_Does_Nothing()
+        {
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.Levy, 20, EmploymentInstalment.First);
+
+            VerifyNothingLookedUpResetOrPublishedForInstalment();
+        }
+
+        [Test]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_For_Learning_Start_Before_October_2026_Does_Nothing()
+        {
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 9, 30), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+
+            VerifyNothingLookedUpResetOrPublishedForInstalment();
+        }
+
+        [TestCase(25)]
+        [TestCase(26)]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_For_Learner_Aged_25_Or_Over_Does_Nothing(int age)
+        {
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, age, EmploymentInstalment.First);
+
+            VerifyNothingLookedUpResetOrPublishedForInstalment();
+        }
+
+        [Test]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_Without_Age_At_Start_Of_Learning_Does_Nothing()
+        {
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, null, EmploymentInstalment.First);
+
+            VerifyNothingLookedUpResetOrPublishedForInstalment();
+        }
+
+        [Test]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_For_Learner_Aged_24_Requests_The_Check()
+        {
+            SetupRecord(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
+            SetupResetInstalment(EmploymentInstalment.First, true);
+
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 24, EmploymentInstalment.First);
+
+            employmentVerificationRequestService.Verify(
+                sender => sender.Publish(It.Is<VerifyEmployed>(message => message.ApprenticeshipId == 123)),
+                Times.Once);
+        }
+
+        [Test]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_With_No_Record_Does_Nothing()
+        {
+            employmentVerificationService
+                .Setup(service => service.GetByApprenticeshipId(123))
+                .ReturnsAsync((ApprenticeshipEmploymentVerificationModel)null);
+
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+
+            VerifyNoInstalmentResetOrPublish();
+        }
+
+        [TestCase(EmploymentValidationStatus.NotChecked)]
+        [TestCase(EmploymentValidationStatus.Pending)]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_When_Pre_Employment_Result_Is_Not_Available_Does_Nothing(
+            EmploymentValidationStatus preEmploymentStatus)
+        {
+            SetupRecord(preEmploymentStatus, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
+
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+
+            VerifyNoInstalmentResetOrPublish();
+        }
+
+        [Test]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_With_An_Undefined_Instalment_Throws_And_Does_Not_Publish()
+        {
+            SetupRecord(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
+
+            Func<Task> act = () => CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, (EmploymentInstalment)99);
+
+            await act.Should().ThrowAsync<ArgumentOutOfRangeException>();
+
+            employmentVerificationRequestService.Verify(sender => sender.Publish(It.IsAny<VerifyEmployed>()), Times.Never);
+        }
+
+        [TestCase(EmploymentInstalment.First, EmploymentValidationStatus.Employed)]
+        [TestCase(EmploymentInstalment.First, EmploymentValidationStatus.NotEmployed)]
+        [TestCase(EmploymentInstalment.Second, EmploymentValidationStatus.Employed)]
+        [TestCase(EmploymentInstalment.Second, EmploymentValidationStatus.NotEmployed)]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_With_Not_Checked_Instalment_Resets_It_And_Publishes(
+            EmploymentInstalment instalment,
+            EmploymentValidationStatus preEmploymentStatus)
+        {
+            Guid? resetCorrelationId = null;
+
+            SetupRecord(preEmploymentStatus, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
+
+            employmentVerificationService
+                .Setup(service => service.ResetInstalment(123, It.IsAny<Guid>(), instalment))
+                .Callback<long, Guid, EmploymentInstalment>((_, correlationId, _) => resetCorrelationId = correlationId)
+                .ReturnsAsync(true);
+
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, instalment);
+
+            resetCorrelationId.Should().NotBeNull();
+            resetCorrelationId.Should().NotBe(Guid.Empty);
+
+            employmentVerificationService.Verify(
+                service => service.Save(It.IsAny<ApprenticeshipEmploymentVerificationModel>()),
+                Times.Never);
+
+            employmentVerificationRequestService.Verify(
+                sender => sender.Publish(It.Is<VerifyEmployed>(message =>
+                    message.CorrelationId == resetCorrelationId.Value &&
+                    message.ApprenticeshipId == 123 &&
+                    message.ULN == 456789 &&
+                    message.EmployerAccountIdentifier == 987 &&
+                    message.DurationInDays == 1 &&
+                    message.Reference ==
+                        "Apprenticeship Hiring Payment Instalment Employment Check - ApprenticeshipId:123")),
+                Times.Once);
+        }
+
+        [Test]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_Publishes_With_Todays_Date_As_Start_Date()
+        {
+            VerifyEmployed published = null;
+
+            SetupRecord(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
+            SetupResetInstalment(EmploymentInstalment.First, true);
+
+            employmentVerificationRequestService
+                .Setup(sender => sender.Publish(It.IsAny<VerifyEmployed>()))
+                .Callback<VerifyEmployed>(message => published = message)
+                .Returns(Task.CompletedTask);
+
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+
+            published.Should().NotBeNull();
+            published.StartDate.Should().BeCloseTo(DateTime.UtcNow.Date, TimeSpan.FromDays(1));
+            published.StartDate.TimeOfDay.Should().Be(TimeSpan.Zero);
+        }
+
+        [Test]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_Does_Not_Publish_A_Pre_Employment_Request()
+        {
+            SetupRecord(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
+            SetupResetInstalment(EmploymentInstalment.First, true);
+
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+
+            VerifyNoVerificationRequestPublished();
+            employmentVerificationService.Verify(
+                service => service.ResetPreEmployment(It.IsAny<long>(), It.IsAny<Guid>()),
+                Times.Never);
+        }
+
+        [TestCase(EmploymentValidationStatus.Pending)]
+        [TestCase(EmploymentValidationStatus.Employed)]
+        [TestCase(EmploymentValidationStatus.NotEmployed)]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_With_Already_Requested_Instalment_Does_Nothing(
+            EmploymentValidationStatus instalmentStatus)
+        {
+            SetupRecord(EmploymentValidationStatus.NotEmployed, instalmentStatus, EmploymentValidationStatus.NotChecked);
+
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+
+            VerifyNoInstalmentResetOrPublish();
+        }
+
+        [Test]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_Only_Looks_At_The_Status_Of_The_Requested_Instalment()
+        {
+            SetupRecord(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.Pending, EmploymentValidationStatus.NotChecked);
+            SetupResetInstalment(EmploymentInstalment.Second, true);
+
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.Second);
+
+            employmentVerificationService.Verify(
+                service => service.ResetInstalment(123, It.IsAny<Guid>(), EmploymentInstalment.Second),
+                Times.Once);
+
+            employmentVerificationService.Verify(
+                service => service.ResetInstalment(It.IsAny<long>(), It.IsAny<Guid>(), EmploymentInstalment.First),
+                Times.Never);
+
+            employmentVerificationRequestService.Verify(
+                sender => sender.Publish(It.IsAny<VerifyEmployed>()),
+                Times.Once);
+        }
+
+        [Test]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_When_Reset_Fails_Does_Not_Publish()
+        {
+            SetupRecord(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
+            SetupResetInstalment(EmploymentInstalment.First, false);
+
+            await CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+
+            employmentVerificationRequestService.Verify(
+                sender => sender.Publish(It.IsAny<VerifyEmployed>()),
+                Times.Never);
+        }
+
+        [Test]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_When_Service_Throws_Rethrows_The_Exception()
+        {
+            employmentVerificationService
+                .Setup(service => service.GetByApprenticeshipId(123))
+                .ThrowsAsync(new InvalidOperationException("Service failure"));
+
+            Func<Task> action = () => CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+
+            var exception = await action.Should().ThrowAsync<InvalidOperationException>();
+            exception.Which.Message.Should().Be("Service failure");
+            VerifyNoInstalmentResetOrPublish();
+        }
+
+        [Test]
+        public async Task RequestInstalmentEmploymentCheckFromEarning_When_Publish_Throws_Rethrows_The_Exception()
+        {
+            SetupRecord(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.NotChecked);
+            SetupResetInstalment(EmploymentInstalment.First, true);
+
+            employmentVerificationRequestService
+                .Setup(sender => sender.Publish(It.IsAny<VerifyEmployed>()))
+                .ThrowsAsync(new InvalidOperationException("Publish failure"));
+
+            Func<Task> action = () => CreateSut().RequestInstalmentEmploymentCheckFromEarning(123, 456789, 987, new DateTime(2026, 10, 2), ApprenticeshipEmployerType.NonLevy, 20, EmploymentInstalment.First);
+
+            await action.Should().ThrowAsync<InvalidOperationException>();
+        }
+
+        [TestCase(EmploymentInstalment.First, true, EmploymentValidationStatus.Employed)]
+        [TestCase(EmploymentInstalment.First, false, EmploymentValidationStatus.NotEmployed)]
+        [TestCase(EmploymentInstalment.Second, true, EmploymentValidationStatus.Employed)]
+        [TestCase(EmploymentInstalment.Second, false, EmploymentValidationStatus.NotEmployed)]
+        public async Task ProcessInstalmentCompleted_Updates_The_Matching_Instalment_Status(
+            EmploymentInstalment instalment,
+            bool employed,
+            EmploymentValidationStatus expectedStatus)
+        {
+            var correlationId = Guid.NewGuid();
+            var record = new ApprenticeshipEmploymentVerificationModel { ApprenticeshipId = 123 };
+
+            if (instalment == EmploymentInstalment.First)
+            {
+                record.FirstHiringGrantCorrelationId = correlationId;
+                record.SecondHiringGrantCorrelationId = Guid.NewGuid();
+            }
+            else
+            {
+                record.FirstHiringGrantCorrelationId = Guid.NewGuid();
+                record.SecondHiringGrantCorrelationId = correlationId;
+            }
+
+            employmentVerificationService
+                .Setup(service => service.GetByInstalmentCorrelationId(correlationId))
+                .ReturnsAsync(record);
+
+            employmentVerificationService
+                .Setup(service => service.SetInstalmentStatus(correlationId, 123, instalment, expectedStatus))
+                .ReturnsAsync(true);
+
+            await CreateSut().ProcessInstalmentCompleted(new VerifyEmploymentCompleted
+            {
+                CorrelationId = correlationId,
+                ApprenticeshipId = 123,
+                Employed = employed
+            });
+
+            employmentVerificationService.Verify(
+                service => service.SetInstalmentStatus(correlationId, 123, instalment, expectedStatus),
+                Times.Once);
+
+            employmentVerificationService.Verify(
+                service => service.SetInstalmentStatus(It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<EmploymentInstalment>(), It.IsAny<EmploymentValidationStatus>()),
+                Times.Once);
+        }
+
+        [Test]
+        public async Task ProcessInstalmentCompleted_Uses_The_Stored_Apprenticeship_Id_When_The_Message_Has_None()
+        {
+            var correlationId = Guid.NewGuid();
+
+            employmentVerificationService
+                .Setup(service => service.GetByInstalmentCorrelationId(correlationId))
+                .ReturnsAsync(new ApprenticeshipEmploymentVerificationModel
+                {
+                    ApprenticeshipId = 123,
+                    FirstHiringGrantCorrelationId = correlationId
+                });
+
+            employmentVerificationService
+                .Setup(service => service.SetInstalmentStatus(correlationId, 123, EmploymentInstalment.First, EmploymentValidationStatus.Employed))
+                .ReturnsAsync(true);
+
+            await CreateSut().ProcessInstalmentCompleted(new VerifyEmploymentCompleted
+            {
+                CorrelationId = correlationId,
+                ApprenticeshipId = null,
+                Employed = true
+            });
+
+            employmentVerificationService.Verify(
+                service => service.SetInstalmentStatus(correlationId, 123, EmploymentInstalment.First, EmploymentValidationStatus.Employed),
+                Times.Once);
+        }
+
+        [Test]
+        public async Task ProcessInstalmentCompleted_Does_Not_Touch_The_Pre_Employment_Status()
+        {
+            var correlationId = Guid.NewGuid();
+
+            employmentVerificationService
+                .Setup(service => service.GetByInstalmentCorrelationId(correlationId))
+                .ReturnsAsync(new ApprenticeshipEmploymentVerificationModel
+                {
+                    ApprenticeshipId = 123,
+                    FirstHiringGrantCorrelationId = correlationId
+                });
+
+            employmentVerificationService
+                .Setup(service => service.SetInstalmentStatus(It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<EmploymentInstalment>(), It.IsAny<EmploymentValidationStatus>()))
+                .ReturnsAsync(true);
+
+            await CreateSut().ProcessInstalmentCompleted(new VerifyEmploymentCompleted
+            {
+                CorrelationId = correlationId,
+                ApprenticeshipId = 123,
+                Employed = true
+            });
+
+            employmentVerificationService.Verify(
+                service => service.SetPreEmploymentStatus(It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<EmploymentValidationStatus>()),
+                Times.Never);
+        }
+
+        [Test]
+        public async Task ProcessInstalmentCompleted_When_Record_Is_Not_Found_Completes_Without_Updating()
+        {
+            var correlationId = Guid.NewGuid();
+
+            employmentVerificationService
+                .Setup(service => service.GetByInstalmentCorrelationId(correlationId))
+                .ReturnsAsync((ApprenticeshipEmploymentVerificationModel)null);
+
+            Func<Task> action = () => CreateSut().ProcessInstalmentCompleted(new VerifyEmploymentCompleted
+            {
+                CorrelationId = correlationId,
+                ApprenticeshipId = 123,
+                Employed = true
+            });
+
+            await action.Should().NotThrowAsync();
+
+            employmentVerificationService.Verify(
+                service => service.SetInstalmentStatus(It.IsAny<Guid>(), It.IsAny<long>(), It.IsAny<EmploymentInstalment>(), It.IsAny<EmploymentValidationStatus>()),
+                Times.Never);
+        }
+
+        [Test]
+        public async Task ProcessInstalmentCompleted_When_Update_Returns_False_Completes_Without_Retrying()
+        {
+            var correlationId = Guid.NewGuid();
+
+            employmentVerificationService
+                .Setup(service => service.GetByInstalmentCorrelationId(correlationId))
+                .ReturnsAsync(new ApprenticeshipEmploymentVerificationModel
+                {
+                    ApprenticeshipId = 123,
+                    SecondHiringGrantCorrelationId = correlationId
+                });
+
+            employmentVerificationService
+                .Setup(service => service.SetInstalmentStatus(correlationId, 123, EmploymentInstalment.Second, EmploymentValidationStatus.NotEmployed))
+                .ReturnsAsync(false);
+
+            Func<Task> action = () => CreateSut().ProcessInstalmentCompleted(new VerifyEmploymentCompleted
+            {
+                CorrelationId = correlationId,
+                ApprenticeshipId = 123,
+                Employed = false
+            });
+
+            await action.Should().NotThrowAsync();
+
+            employmentVerificationService.Verify(
+                service => service.SetInstalmentStatus(correlationId, 123, EmploymentInstalment.Second, EmploymentValidationStatus.NotEmployed),
+                Times.Once);
+        }
+
+        [Test]
+        public async Task ProcessInstalmentCompleted_With_Null_Message_Throws_ArgumentNullException()
+        {
+            Func<Task> action = () => CreateSut().ProcessInstalmentCompleted(null);
+
+            await action.Should().ThrowAsync<ArgumentNullException>();
+        }
+
+        [Test]
+        public async Task ProcessInstalmentCompleted_When_Service_Throws_Rethrows_The_Exception()
+        {
+            var correlationId = Guid.NewGuid();
+
+            employmentVerificationService
+                .Setup(service => service.GetByInstalmentCorrelationId(correlationId))
+                .ThrowsAsync(new InvalidOperationException("Service failure"));
+
+            Func<Task> action = () => CreateSut().ProcessInstalmentCompleted(new VerifyEmploymentCompleted
+            {
+                CorrelationId = correlationId,
+                ApprenticeshipId = 123,
+                Employed = true
+            });
+
+            var exception = await action.Should().ThrowAsync<InvalidOperationException>();
+            exception.Which.Message.Should().Be("Service failure");
+        }
+
+        private void SetupRecord(
+            EmploymentValidationStatus preEmploymentStatus,
+            EmploymentValidationStatus firstStatus,
+            EmploymentValidationStatus secondStatus)
+        {
+            employmentVerificationService
+                .Setup(service => service.GetByApprenticeshipId(123))
+                .ReturnsAsync(new ApprenticeshipEmploymentVerificationModel
+                {
+                    ApprenticeshipId = 123,
+                    PreEmploymentStatus = (byte)preEmploymentStatus,
+                    FirstHiringGrantStatus = (byte)firstStatus,
+                    SecondHiringGrantStatus = (byte)secondStatus
+                });
+        }
+
+        private void SetupResetInstalment(EmploymentInstalment instalment, bool result)
+        {
+            employmentVerificationService
+                .Setup(service => service.ResetInstalment(123, It.IsAny<Guid>(), instalment))
+                .ReturnsAsync(result);
+        }
+
+        private void VerifyNothingLookedUpResetOrPublishedForInstalment()
+        {
+            employmentVerificationService.Verify(
+                service => service.GetByApprenticeshipId(It.IsAny<long>()),
+                Times.Never);
+
+            VerifyNoInstalmentResetOrPublish();
+        }
+
+        private void VerifyNoInstalmentResetOrPublish()
+        {
+            employmentVerificationService.Verify(
+                service => service.ResetInstalment(It.IsAny<long>(), It.IsAny<Guid>(), It.IsAny<EmploymentInstalment>()),
+                Times.Never);
+
+            employmentVerificationRequestService.Verify(
+                sender => sender.Publish(It.IsAny<VerifyEmployed>()),
+                Times.Never);
         }
 
         private ApprenticeshipHiringPaymentProcessor CreateSut()

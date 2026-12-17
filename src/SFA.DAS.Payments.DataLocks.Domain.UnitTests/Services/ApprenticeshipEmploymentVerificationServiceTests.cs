@@ -96,6 +96,65 @@ namespace SFA.DAS.Payments.DataLocks.Domain.UnitTests.Services
             repository.Verify(x => x.ResetPreEmployment(apprenticeshipId, correlationId), Times.Once);
         }
 
+        [Test]
+        public async Task GetByInstalmentCorrelationId_Delegates_To_Repository()
+        {
+            var correlationId = Guid.NewGuid();
+            var expected = new ApprenticeshipEmploymentVerificationModel { ApprenticeshipId = 123 };
+
+            repository
+                .Setup(x => x.GetByInstalmentCorrelationId(correlationId))
+                .ReturnsAsync(expected);
+
+            var result = await sut.GetByInstalmentCorrelationId(correlationId);
+
+            result.Should().BeSameAs(expected);
+            repository.Verify(x => x.GetByInstalmentCorrelationId(correlationId), Times.Once);
+        }
+
+        [TestCase(EmploymentInstalment.First, true)]
+        [TestCase(EmploymentInstalment.First, false)]
+        [TestCase(EmploymentInstalment.Second, true)]
+        [TestCase(EmploymentInstalment.Second, false)]
+        public async Task ResetInstalment_Delegates_To_Repository(EmploymentInstalment instalment, bool expectedResult)
+        {
+            var correlationId = Guid.NewGuid();
+            const long apprenticeshipId = 123;
+
+            repository
+                .Setup(x => x.ResetInstalment(apprenticeshipId, correlationId, instalment))
+                .ReturnsAsync(expectedResult);
+
+            var result = await sut.ResetInstalment(apprenticeshipId, correlationId, instalment);
+
+            result.Should().Be(expectedResult);
+            repository.Verify(x => x.ResetInstalment(apprenticeshipId, correlationId, instalment), Times.Once);
+        }
+
+        [TestCase(EmploymentInstalment.First, EmploymentValidationStatus.Employed, true)]
+        [TestCase(EmploymentInstalment.First, EmploymentValidationStatus.NotEmployed, false)]
+        [TestCase(EmploymentInstalment.Second, EmploymentValidationStatus.Employed, true)]
+        [TestCase(EmploymentInstalment.Second, EmploymentValidationStatus.NotEmployed, false)]
+        public async Task SetInstalmentStatus_Delegates_To_Repository(
+            EmploymentInstalment instalment,
+            EmploymentValidationStatus status,
+            bool expectedResult)
+        {
+            var correlationId = Guid.NewGuid();
+            const long apprenticeshipId = 123;
+
+            repository
+                .Setup(x => x.SetInstalmentStatus(correlationId, apprenticeshipId, instalment, status))
+                .ReturnsAsync(expectedResult);
+
+            var result = await sut.SetInstalmentStatus(correlationId, apprenticeshipId, instalment, status);
+
+            result.Should().Be(expectedResult);
+            repository.Verify(
+                x => x.SetInstalmentStatus(correlationId, apprenticeshipId, instalment, status),
+                Times.Once);
+        }
+
         [TestCase(EmploymentValidationStatus.NotEmployed, true)]
         [TestCase(EmploymentValidationStatus.Employed, false)]
         public async Task SetPreEmploymentStatus_DelegatesToRepository(

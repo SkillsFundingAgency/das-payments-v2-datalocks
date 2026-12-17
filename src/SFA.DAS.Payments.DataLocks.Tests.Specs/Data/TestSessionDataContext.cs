@@ -93,6 +93,27 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
             await SaveChangesAsync();
         }
 
+        public async Task AddApprenticeshipEmploymentVerificationWithInstalmentsAsync(
+            long apprenticeshipId,
+            Guid preEmploymentCorrelationId,
+            EmploymentValidationStatus preEmploymentStatus,
+            EmploymentValidationStatus instalmentStatus)
+        {
+            await ApprenticeshipEmploymentVerification.AddAsync(
+                new ApprenticeshipEmploymentVerificationModel
+                {
+                    ApprenticeshipId = apprenticeshipId,
+                    PreEmploymentCorrelationId = preEmploymentCorrelationId,
+                    PreEmploymentStatus = (byte)preEmploymentStatus,
+                    FirstHiringGrantStatus = (byte)instalmentStatus,
+                    SecondHiringGrantStatus = (byte)instalmentStatus,
+                    CreationDate = DateTime.UtcNow,
+                    UpdateDate = DateTime.UtcNow
+                });
+
+            await SaveChangesAsync();
+        }
+
         public async Task ClearApprenticeshipAsync(long apprenticeshipId)
         {
             var apprenticeship = await Apprenticeship

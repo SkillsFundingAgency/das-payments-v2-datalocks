@@ -21,21 +21,31 @@ namespace SFA.DAS.Payments.DataLocks.Application.Infrastructure.Messaging
             this.applicationConfiguration = config ?? throw new ArgumentNullException(nameof(config));
         }
 
+        public static bool IsEmploymentVerificationCommand(Type type)
+        {
+            return type != typeof(VerifyNotEmployed)
+                && type != typeof(VerifyEmployed)
+                && (type.Namespace?.StartsWith("SFA.DAS.EmploymentVerificationService") ?? false)
+                && (type.Namespace?.Contains(".Commands") ?? false);
+        }
+
+        public static bool IsEmploymentVerificationEvent(Type type)
+        {
+            return type == typeof(VerifyNotEmployed)
+                || type == typeof(VerifyEmployed)
+                || ((type.Namespace?.StartsWith("SFA.DAS.EmploymentVerificationService") ?? false)
+                    && (type.Namespace?.Contains(".Events") ?? false));
+        }
+
         public EndpointConfiguration Create()
         {
             var endpointConfiguration = new EndpointConfiguration(applicationConfiguration.EndpointName);
 
             var conventions = endpointConfiguration.Conventions();
 
-            conventions.DefiningCommandsAs(type =>
-                type != typeof(VerifyNotEmployed)
-                && (type.Namespace?.StartsWith("SFA.DAS.EmploymentVerificationService") ?? false)
-                && (type.Namespace?.Contains(".Commands") ?? false));
+            conventions.DefiningCommandsAs(IsEmploymentVerificationCommand);
 
-            conventions.DefiningEventsAs(type =>
-                type == typeof(VerifyNotEmployed)
-                || ((type.Namespace?.StartsWith("SFA.DAS.EmploymentVerificationService") ?? false)
-                    && (type.Namespace?.Contains(".Events") ?? false)));
+            conventions.DefiningEventsAs(IsEmploymentVerificationEvent);
 
             endpointConfiguration.UseSerialization<NewtonsoftJsonSerializer>();
 

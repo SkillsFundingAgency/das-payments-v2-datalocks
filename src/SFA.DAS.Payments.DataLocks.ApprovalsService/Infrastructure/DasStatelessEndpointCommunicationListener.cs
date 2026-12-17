@@ -89,7 +89,8 @@ namespace SFA.DAS.Payments.DataLocks.ApprovalsService.Infrastructure
                     t.IsAssignableTo<ApprenticeshipPausedEvent>() ||
                     t.IsAssignableTo<ApprenticeshipResumedEvent>() ||
                     t.IsAssignableTo<PaymentOrderChangedEvent>() ||
-                    t.IsAssignableTo<VerifyNotEmployedCompleted>()
+                    t.IsAssignableTo<VerifyNotEmployedCompleted>() ||
+                    t.IsAssignableTo<VerifyEmploymentCompleted>()
                 )
                 .DefiningEventsAs(t =>
                     t.IsAssignableTo<ApprenticeshipCreatedEvent>() ||
@@ -100,7 +101,8 @@ namespace SFA.DAS.Payments.DataLocks.ApprovalsService.Infrastructure
                     t.IsAssignableTo<ApprenticeshipPausedEvent>() ||
                     t.IsAssignableTo<ApprenticeshipResumedEvent>() ||
                     t.IsAssignableTo<PaymentOrderChangedEvent>() ||
-                    t.IsAssignableTo<VerifyNotEmployedCompleted>()
+                    t.IsAssignableTo<VerifyNotEmployedCompleted>() ||
+                    t.IsAssignableTo<VerifyEmploymentCompleted>()
                 );
                 
             //var persistence = endpointConfiguration.UsePersistence<AzureStoragePersistence>();

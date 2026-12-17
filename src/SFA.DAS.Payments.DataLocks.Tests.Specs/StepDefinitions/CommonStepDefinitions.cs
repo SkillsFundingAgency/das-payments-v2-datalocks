@@ -75,6 +75,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         public void BeforeScenario()
         {
             VerifyNotEmployedHandler.ReceivedMessages.Clear();
+            VerifyEmployedHandler.ReceivedMessages.Clear();
         }
 
         [AfterScenario]
