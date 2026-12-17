@@ -144,13 +144,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
             ApprenticeshipContractType1EarningEvent earningEvent,
             List<ApprenticeshipModel> apprenticeshipsForUln)
         {
-            var containsHiringEarning = earningEvent.IncentiveEarnings != null
-                && earningEvent.IncentiveEarnings.Any(x =>
-                    x.Type is IncentiveEarningType.FirstEmployerHiringPayment or IncentiveEarningType.SecondEmployerHiringPayment
-                    && x.Periods != null
-                    && x.Periods.Count != 0);
-
-            if (!containsHiringEarning)
+            if (GetHiringInstalments(earningEvent).Count == 0)
             {
                 return;
             }
