@@ -112,21 +112,18 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
             }
         }
 
+        private static readonly (IncentiveEarningType Type, EmploymentInstalment Instalment)[] HiringInstalmentTypes =
+        {
+            (IncentiveEarningType.FirstEmployerHiringPayment, EmploymentInstalment.First),
+            (IncentiveEarningType.SecondEmployerHiringPayment, EmploymentInstalment.Second)
+        };
+
         private static List<EmploymentInstalment> GetHiringInstalments(ApprenticeshipContractType1EarningEvent earningEvent)
         {
-            var instalments = new List<EmploymentInstalment>();
-
-            if (HasHiringEarningWithPeriods(earningEvent, IncentiveEarningType.FirstEmployerHiringPayment))
-            {
-                instalments.Add(EmploymentInstalment.First);
-            }
-
-            if (HasHiringEarningWithPeriods(earningEvent, IncentiveEarningType.SecondEmployerHiringPayment))
-            {
-                instalments.Add(EmploymentInstalment.Second);
-            }
-
-            return instalments;
+            return HiringInstalmentTypes
+                .Where(x => HasHiringEarningWithPeriods(earningEvent, x.Type))
+                .Select(x => x.Instalment)
+                .ToList();
         }
 
         private static ApprenticeshipModel GetLatestApprenticeship(List<ApprenticeshipModel> apprenticeshipsForUln)
