@@ -16,6 +16,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
 
         public virtual DbSet<ApprenticeshipEmploymentVerificationModel> ApprenticeshipEmploymentVerification { get; set; }
         public virtual DbSet<ApprenticeshipModel> Apprenticeship { get; set; }
+        public virtual DbSet<ApprenticeshipPriceEpisodeModel> ApprenticeshipPriceEpisode { get; set; }
 
         public TestSessionDataContext(string connectionString)
         {
@@ -33,6 +34,47 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
             modelBuilder.HasDefaultSchema("Payments2");
             modelBuilder.ApplyConfiguration(new ApprenticeshipConfiguration());
             modelBuilder.ApplyConfiguration(new ApprenticeshipEmploymentVerificationConfiguration());
+            modelBuilder.ApplyConfiguration(new ApprenticeshipPriceEpisodeConfiguration());
+        }
+
+        public async Task AddEarningDetailsToApprenticeshipAsync(
+            long apprenticeshipId,
+            long uln,
+            DateTime startDate,
+            long standardCode,
+            int programmeType,
+            decimal cost,
+            ApprenticeshipEmployerType employerType)
+        {
+            var apprenticeship = await Apprenticeship.SingleAsync(x => x.Id == apprenticeshipId);
+
+            apprenticeship.ApprenticeshipEmployerType = employerType;
+            apprenticeship.IsLevyPayer = employerType == ApprenticeshipEmployerType.Levy;
+            apprenticeship.Uln = uln;
+            apprenticeship.EstimatedStartDate = startDate.Date;
+            apprenticeship.StandardCode = standardCode;
+            apprenticeship.ProgrammeType = programmeType;
+
+            await ApprenticeshipPriceEpisode.AddAsync(new ApprenticeshipPriceEpisodeModel
+            {
+                ApprenticeshipId = apprenticeshipId,
+                StartDate = startDate.Date,
+                EndDate = null,
+                Cost = cost,
+                Removed = false
+            });
+
+            await SaveChangesAsync();
+        }
+
+        public async Task ClearApprenticeshipPriceEpisodesAsync(long apprenticeshipId)
+        {
+            var priceEpisodes = await ApprenticeshipPriceEpisode
+                .Where(x => x.ApprenticeshipId == apprenticeshipId)
+                .ToListAsync();
+
+            ApprenticeshipPriceEpisode.RemoveRange(priceEpisodes);
+            await SaveChangesAsync();
         }
 
         public async Task AddApprenticeshipEmploymentVerificationAsync(

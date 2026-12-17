@@ -17,6 +17,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
     {
         Task Process(ApprenticeshipCreatedEvent createdEvent);
         Task ProcessCompleted(VerifyNotEmployedCompleted completedMessage);
+        Task RequestPreEmploymentCheckFromEarning(long apprenticeshipId, long uln, long accountId, DateTime learningStartDate, ApprenticeshipEmployerType employerType, int? ageAtStartOfLearning);
     }
 
     public class ApprenticeshipHiringPaymentProcessor : IApprenticeshipHiringPaymentProcessor
@@ -83,42 +84,21 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                     return;
                 }
 
-                var employmentStartDate = learningStartDate.Date == EarliestEligibleLearningStartDate
-                    ? SpecialCaseEmploymentCheckStartDate
-                    : learningStartDate.Date.AddDays(-MaximumPreEmploymentDays);
+                var employmentStartDate = CalculateEmploymentStartDate(learningStartDate);
 
                 var correlationId = Uuid.NewDatabaseFriendly(Database.SqlServer);
                 var apprenticeshipId = createdEvent.ApprenticeshipId;
-                var uln = createdEvent.Uln;
-                var accountId = createdEvent.AccountId;
 
-                var employmentVerificationModel = new ApprenticeshipEmploymentVerificationModel
-                {
-                    ApprenticeshipId = apprenticeshipId,
-                    PreEmploymentStatus = (byte)EmploymentValidationStatus.Pending,
-                    PreEmploymentCorrelationId = correlationId,
-                    FirstHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked,
-                    FirstHiringGrantCorrelationId = null,
-                    SecondHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked,
-                    SecondHiringGrantCorrelationId = null,
-                    CreationDate = DateTime.UtcNow,
-                    UpdateDate = DateTime.UtcNow
-                };
+                await employmentVerificationService
+                    .Save(BuildPendingVerification(apprenticeshipId, correlationId))
+                    .ConfigureAwait(false);
 
-                await employmentVerificationService.Save(employmentVerificationModel).ConfigureAwait(false);
-
-                var message = new VerifyNotEmployed
-                {
-                    CorrelationId = correlationId,
-                    ApprenticeshipId = apprenticeshipId,
-                    ULN = long.Parse(uln),
-                    EmployerAccountIdentifier = accountId,
-                    StartDate = employmentStartDate,
-                    Reference = $"Apprenticeship Hiring Payment Eligibility Check - ApprenticeshipId:{apprenticeshipId}",
-                    DurationInDays = PreEmploymentCheckDurationDays
-                };
-
-                await employmentVerificationMessageSender.Publish(message).ConfigureAwait(false);
+                await PublishVerifyNotEmployed(
+                    correlationId,
+                    apprenticeshipId,
+                    long.Parse(createdEvent.Uln),
+                    createdEvent.AccountId,
+                    employmentStartDate).ConfigureAwait(false);
 
                 logger.LogInfo($"Published VerifyNotEmployed message for apprenticeship {createdEvent.ApprenticeshipId}. Employment check start date: {employmentStartDate:yyyy-MM-dd}.");
             }
@@ -127,6 +107,111 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                 logger.LogError($"Error processing the apprenticeship hiring payment eligibility check. Error: {ex.Message}", ex);
                 throw;
             }
+        }
+
+        public async Task RequestPreEmploymentCheckFromEarning(long apprenticeshipId, long uln, long accountId, DateTime learningStartDate, ApprenticeshipEmployerType employerType, int? ageAtStartOfLearning)
+        {
+            try
+            {
+                if (employerType == ApprenticeshipEmployerType.Levy)
+                {
+                    logger.LogInfo($"Pre-employment check not requested for apprenticeship {apprenticeshipId} from earnings because the employer is a levy payer.");
+                    return;
+                }
+
+                if (learningStartDate.Date < EarliestEligibleLearningStartDate)
+                {
+                    logger.LogInfo($"Pre-employment check not requested for apprenticeship {apprenticeshipId} from earnings because the learning start date is before 01/10/2026.");
+                    return;
+                }
+
+                if (ageAtStartOfLearning is not < LearnerAgeThreshold)
+                {
+                    logger.LogInfo($"Pre-employment check not requested for apprenticeship {apprenticeshipId} from earnings because the learner age at learning start ({ageAtStartOfLearning?.ToString() ?? "not supplied"}) is not eligible.");
+                    return;
+                }
+
+                var existing = await employmentVerificationService
+                    .GetByApprenticeshipId(apprenticeshipId)
+                    .ConfigureAwait(false);
+
+                var correlationId = Uuid.NewDatabaseFriendly(Database.SqlServer);
+
+                if (existing == null)
+                {
+                    await employmentVerificationService
+                        .Save(BuildPendingVerification(apprenticeshipId, correlationId))
+                        .ConfigureAwait(false);
+                }
+                else if (existing.PreEmploymentStatus == (byte)EmploymentValidationStatus.NotChecked)
+                {
+                    var reset = await employmentVerificationService
+                        .ResetPreEmployment(apprenticeshipId, correlationId)
+                        .ConfigureAwait(false);
+
+                    if (!reset)
+                    {
+                        logger.LogWarning($"Unable to reset the pre-employment check for apprenticeship {apprenticeshipId}. No request was published.");
+                        return;
+                    }
+                }
+                else
+                {
+                    logger.LogDebug($"Pre-employment check already requested for apprenticeship {apprenticeshipId}. Status: {(EmploymentValidationStatus)existing.PreEmploymentStatus}.");
+                    return;
+                }
+
+                var employmentStartDate = CalculateEmploymentStartDate(learningStartDate);
+
+                await PublishVerifyNotEmployed(correlationId, apprenticeshipId, uln, accountId, employmentStartDate)
+                    .ConfigureAwait(false);
+
+                logger.LogInfo($"Published VerifyNotEmployed message for apprenticeship {apprenticeshipId} from earnings. Employment check start date: {employmentStartDate:yyyy-MM-dd}.");
+            }
+            catch (Exception ex)
+            {
+                logger.LogError($"Error requesting the pre-employment check for apprenticeship {apprenticeshipId} from earnings. Error: {ex.Message}", ex);
+                throw;
+            }
+        }
+
+        private static DateTime CalculateEmploymentStartDate(DateTime learningStartDate)
+        {
+            return learningStartDate.Date == EarliestEligibleLearningStartDate
+                ? SpecialCaseEmploymentCheckStartDate
+                : learningStartDate.Date.AddDays(-MaximumPreEmploymentDays);
+        }
+
+        private static ApprenticeshipEmploymentVerificationModel BuildPendingVerification(long apprenticeshipId, Guid correlationId)
+        {
+            return new ApprenticeshipEmploymentVerificationModel
+            {
+                ApprenticeshipId = apprenticeshipId,
+                PreEmploymentStatus = (byte)EmploymentValidationStatus.Pending,
+                PreEmploymentCorrelationId = correlationId,
+                FirstHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked,
+                FirstHiringGrantCorrelationId = null,
+                SecondHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked,
+                SecondHiringGrantCorrelationId = null,
+                CreationDate = DateTime.UtcNow,
+                UpdateDate = DateTime.UtcNow
+            };
+        }
+
+        private Task PublishVerifyNotEmployed(Guid correlationId, long apprenticeshipId, long uln, long accountId, DateTime employmentStartDate)
+        {
+            var message = new VerifyNotEmployed
+            {
+                CorrelationId = correlationId,
+                ApprenticeshipId = apprenticeshipId,
+                ULN = uln,
+                EmployerAccountIdentifier = accountId,
+                StartDate = employmentStartDate,
+                Reference = $"Apprenticeship Hiring Payment Eligibility Check - ApprenticeshipId:{apprenticeshipId}",
+                DurationInDays = PreEmploymentCheckDurationDays
+            };
+
+            return employmentVerificationMessageSender.Publish(message);
         }
 
         public async Task ProcessCompleted(VerifyNotEmployedCompleted completedMessage)

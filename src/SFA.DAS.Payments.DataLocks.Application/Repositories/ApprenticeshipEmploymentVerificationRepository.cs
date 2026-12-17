@@ -52,6 +52,35 @@ namespace SFA.DAS.Payments.DataLocks.Application.Repositories
             return true;
         }
 
+        public async Task<ApprenticeshipEmploymentVerificationModel> GetByApprenticeshipId(long apprenticeshipId)
+        {
+            return await dataContext.ApprenticeshipEmploymentVerification
+                .FirstOrDefaultAsync(x => x.ApprenticeshipId == apprenticeshipId)
+                .ConfigureAwait(false);
+        }
+
+        public async Task<bool> ResetPreEmployment(long apprenticeshipId, Guid correlationId)
+        {
+            var record = await dataContext.ApprenticeshipEmploymentVerification
+                .FirstOrDefaultAsync(x =>
+                    x.ApprenticeshipId == apprenticeshipId &&
+                    x.PreEmploymentStatus == (byte)EmploymentValidationStatus.NotChecked)
+                .ConfigureAwait(false);
+
+            if (record == null)
+            {
+                return false;
+            }
+
+            record.PreEmploymentStatus = (byte)EmploymentValidationStatus.Pending;
+            record.PreEmploymentCorrelationId = correlationId;
+            record.UpdateDate = DateTime.UtcNow;
+
+            await dataContext.SaveChangesAsync().ConfigureAwait(false);
+
+            return true;
+        }
+
         public void Dispose()
         {
             (dataContext as PaymentsDataContext)?.Dispose();

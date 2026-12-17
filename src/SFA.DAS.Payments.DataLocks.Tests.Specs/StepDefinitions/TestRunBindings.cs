@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Reqnroll;
+using SFA.DAS.EmploymentVerificationService.Messages.Learner.Commands;
 using SFA.DAS.Payments.Messages.Common;
 
 namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
@@ -8,6 +9,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
     public class TestRunBindings
     {
         public static IEndpointInstance DASEndpoint { get; private set; }
+        public static IEndpointInstance PaymentsEndpoint { get; private set; }
         public static IConfiguration Config { get; private set; }
 
         private const string TestEndpointName = "sfa-das-evs-verify-not-employed";
@@ -23,6 +25,10 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
             System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
 
             DASEndpoint = await CreateEndpoint("DASServiceBusConnectionString");
+            if (!string.IsNullOrWhiteSpace(Config.GetConnectionString("ServiceBusConnectionString")))
+            {
+                PaymentsEndpoint = await CreateEndpoint("ServiceBusConnectionString", sendOnly: true);
+            }
         }
 
         public static async Task<IEndpointInstance> CreateEndpoint(string connectionName, bool sendOnly = false)
@@ -38,6 +44,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
 
             var conventions = endpointConfig.Conventions();
             conventions.DefiningMessagesAs(type => type.IsMessage());
+            conventions.DefiningEventsAs(type => type == typeof(VerifyNotEmployed));
 
             endpointConfig.UseSerialization<NewtonsoftJsonSerializer>();
 
@@ -50,7 +57,8 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
 
             var transport = new AzureServiceBusTransport(connectionString)
             {
-                UseWebSockets = Config["UseWebSockets"]?.ToLower() == "true"
+                UseWebSockets = Config["UseWebSockets"]?.ToLower() == "true",
+                SubscriptionRuleNamingConvention = type => type.Name
             };
 
             endpointConfig.UseTransport(transport);
