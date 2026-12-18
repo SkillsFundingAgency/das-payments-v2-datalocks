@@ -30,7 +30,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.Mapping
                 .ForMember(destinationMember => destinationMember.ExternalEarningsId,
                      opt => opt.Ignore());
 
-//            CreateMap<SFA.DAS.Payments.EarningEvents.Messages.Events.GSLApprenticeshipEarningsEvent, PayableGSLApprenticeshipEarningsEvent>()
+            //            CreateMap<SFA.DAS.Payments.EarningEvents.Messages.Events.GSLApprenticeshipEarningsEvent, PayableGSLApprenticeshipEarningsEvent>()
             CreateMap<SFA.DAS.Payments.EarningEvents.Messages.Events.GSLApprenticeshipEarningsEvent, PayableEarningEvent>()
                 .ForMember(destinationMember => destinationMember.EarningEventId,
                     opt => opt.MapFrom(source => source.EventId))
@@ -51,6 +51,14 @@ namespace SFA.DAS.Payments.DataLocks.Application.Mapping
                 .ForMember(destinationMember => destinationMember.ExternalEarningsId,
                     opt => opt.Ignore())
                 .ForMember(destinationMember => destinationMember.EventId, opt => opt.Ignore());
+
+            CreateMap<GSLApprenticeshipEarningsEvent, EarningFailedDataLockMatching>()
+                .ForMember(destination => destination.EarningEventId, options => options.MapFrom(source => source.EventId))
+                .ForMember(destination => destination.EventId, options => options.Ignore())
+                .ForMember(destination => destination.FundingPlatformType, options => options.MapFrom(
+                        source => FundingPlatformType.DigitalApprenticeshipService))
+                .ForMember(destination => destination.ExternalEarningsId, options => options.MapFrom(
+                        source => source.ExternalEarningsId));
 
             CreateMap<Act1FunctionalSkillEarningsEvent, PayableFunctionalSkillEarningEvent>()
                 .ForMember(destinationMember => destinationMember.EarningEventId, opt => opt.MapFrom(source => source.EventId))
@@ -320,5 +328,3 @@ namespace SFA.DAS.Payments.DataLocks.Application.Mapping
         }
     }
 }
-
-
