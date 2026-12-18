@@ -7,9 +7,9 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
     {
         private IEndpointInstance endpointInstance;
 
-        public MessagingContext()
+        public MessagingContext(IEndpointInstance endpointInstance)
         {
-            this.endpointInstance = TestRunBindings.DASEndpoint;
+            this.endpointInstance = endpointInstance;
         }
 
         public async Task Send<T>(T message)

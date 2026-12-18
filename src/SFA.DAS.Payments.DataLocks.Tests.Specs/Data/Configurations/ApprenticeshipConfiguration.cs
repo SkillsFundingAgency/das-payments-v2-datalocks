@@ -22,5 +22,11 @@ public class ApprenticeshipConfiguration
         builder.Property(x => x.IsLevyPayer).IsRequired();
         builder.Property(x => x.CreationDate).IsRequired();
         builder.Property(x => x.ApprenticeshipEmployerType).IsRequired();
+        builder.Property(x => x.CreationDate).HasDefaultValue();
+        builder.Property(x => x.CourseCode);
+        builder.Property(x => x.LearningType);
+        builder.Property(x => x.CourseType);
+
+        builder.Ignore(x => x.ApprenticeshipPriceEpisodes);
     }
 }

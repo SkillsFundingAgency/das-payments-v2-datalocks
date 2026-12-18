@@ -17,14 +17,14 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         public TimeSpan TimeToWait => TimeSpan.FromSeconds(30);
         public TimeSpan TimeToPause => TimeSpan.FromSeconds(2);
         public long JobId { get; set; }
-        public MessagingContext DASMessageContext { get; }
+        public MessagingContext PV2MessageContext { get; }
 
         public TestSession()
         {
             var cnn = TestRunBindings.Config["ConnectionStrings:PaymentsConnectionString"];
             DataContext = new TestSessionDataContext(cnn);
             JobId = GenerateId();
-            DASMessageContext = new MessagingContext();
+            PV2MessageContext = new MessagingContext(TestRunBindings.PV2Endpoint);
         }
 
         public long GenerateId(int maxValue = 1000000)

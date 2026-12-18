@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using SFA.DAS.CommitmentsV2.Messages.Events;
+using SFA.DAS.Payments.DataLocks.Tests.Specs.Data.Configurations;
 using SFA.DAS.Payments.Model.Core.Entities;
 using System;
 using System.Collections.Generic;
@@ -14,6 +15,8 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
         private readonly string connectionString;
 
         public virtual DbSet<ApprenticeshipModel> Apprenticeship { get; set; }
+        public virtual DbSet<ApprenticeshipPriceEpisodeModel> ApprenticeshipPriceEpisode { get; set; }
+        public virtual DbSet<ApprenticeshipPauseModel> ApprenticeshipPause { get; set; }
 
         public TestSessionDataContext(string connectionString)
         {
@@ -30,11 +33,13 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
             base.OnModelCreating(modelBuilder);
             modelBuilder.HasDefaultSchema("Payments2");
             modelBuilder.ApplyConfiguration(new ApprenticeshipConfiguration());
+            modelBuilder.ApplyConfiguration(new ApprenticeshipPriceEpisodeConfiguration());
+            modelBuilder.ApplyConfiguration(new ApprenticeshipPauseConfiguration());
         }
 
         public async Task ClearApprenticeshipAsync(long apprenticeshipId)
         {
-            var apprenticeship = await Apprenticeship
+            var apprenticeship = await Apprenticeship   
                 .SingleOrDefaultAsync(x => x.Id == apprenticeshipId);
 
             if (apprenticeship != null)
@@ -72,6 +77,18 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
             };
 
             await Apprenticeship.AddAsync(model);
+            await SaveChangesAsync();
+        }
+
+        public async Task AddApprenticeshipAsync(ApprenticeshipModel model)
+        {
+            await Apprenticeship.AddAsync(model);
+            await SaveChangesAsync();
+        }
+
+        public async Task AddApprenticeshipPriceEpisodeAsync(ApprenticeshipPriceEpisodeModel model)
+        {
+            await ApprenticeshipPriceEpisode.AddAsync(model);
             await SaveChangesAsync();
         }
     }

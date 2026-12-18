@@ -1,20 +1,21 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Reqnroll;
 using SFA.DAS.Payments.DataLocks.Messages.Events;
-using SFA.DAS.Payments.EarningEvents.Messages.Events;
 using SFA.DAS.Payments.Messages.Common;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
 {
     [Binding]
     public class TestRunBindings
     {
-        public static IEndpointInstance DASEndpoint { get; private set; }
-        public static IConfiguration Config { get; private set; }
 
+        public static IEndpointInstance PV2Endpoint { get; private set; }
+        public static IConfiguration Config { get; private set; }
         private static string TestEndpointName => Config["TestEndpointName"]
-            ?? throw new InvalidOperationException(
-                "TestEndpointName is missing from configuration.");
+                                                  ?? throw new InvalidOperationException(
+                                                      "TestEndpointName is missing from configuration.");
 
         [BeforeTestRun]
         public static async Task SetUpMessaging()
@@ -26,10 +27,15 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
 
             System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
 
-            DASEndpoint = await CreateEndpoint("ServiceBusConnectionString");
+            PV2Endpoint = await CreateEndpoint("ServiceBusConnectionString", sendOnly: false,
+                        eventsToSubscribeTo: new[]
+                        {
+                            typeof(EarningFailedDataLockMatching),
+                            typeof(PayableEarningEvent)
+                        });
         }
 
-        public static async Task<IEndpointInstance> CreateEndpoint(string connectionName, bool sendOnly = false)
+        public static async Task<IEndpointInstance> CreateEndpoint(string connectionName, bool sendOnly = false, Type[] eventsToSubscribeTo = null)
         {
             var connectionString = Config.GetConnectionString(connectionName);
             if (string.IsNullOrWhiteSpace(connectionString))
@@ -50,20 +56,40 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
                 endpointConfig.SendOnly();
             }
 
-            Console.WriteLine($"Using connection string configuration: {connectionName}");
-
             var transport = new AzureServiceBusTransport(connectionString)
             {
                 UseWebSockets = Config["UseWebSockets"]?.ToLower() == "true",
-
-                SubscriptionRuleNamingConvention = eventType => eventType.Name
+                SubscriptionRuleNamingConvention = ShortRuleName
             };
 
             endpointConfig.UseTransport(transport);
             endpointConfig.EnableInstallers();
 
             var startable = await Endpoint.Create(endpointConfig);
-            return await startable.Start();
+            var endpoint = await startable.Start();
+
+            if (!sendOnly && eventsToSubscribeTo != null)
+            {
+                foreach (var eventToSubscribeTo in eventsToSubscribeTo)
+                {
+                    await endpoint.Subscribe(eventToSubscribeTo);
+                }
+            }
+
+            return endpoint;
+        }
+
+        private static string ShortRuleName(Type type)
+        {
+            var name = type.FullName;
+
+            if (name.Length <= 50)
+                return name;
+
+            using var md5 = MD5.Create();
+            var bytes = md5.ComputeHash(Encoding.UTF8.GetBytes(name));
+
+            return new Guid(bytes).ToString(); // 36 chars
         }
     }
 }

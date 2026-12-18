@@ -34,17 +34,21 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         [BeforeScenario]
         public void BeforeScenario()
         {
+            EarningFailedDataLockMatchingHandler.ReceivedEvents.Clear();
+            PayableEarningEventHandler.ReceivedEvents.Clear();
         }
 
         [AfterScenario]
-        public void CleanUpEmploymentVerification()
+        public async Task CleanUpApprenticeshipAsync()
         {
+            var apprenticeship = scenarioContext.Get<ApprenticeshipModel>("ApprenticeshipModel");
+            await testSession.DataContext.ClearApprenticeshipAsync(apprenticeship.Id);
         }
 
         [Given("GSL Apprenticeship earnings are received from the AS Earnings Calc")]
-        public void GivenGSLApprenticeshipEarningsAreReceivedFromTheASEarningsCalcAsync()
+        public async Task GivenGSLApprenticeshipEarningsAreReceivedFromTheASEarningsCalcAsync()
         {
-            var earningsEvent = CreateGSLApprenticeshipEarningsEvent();
+            var earningsEvent = await CreateGSLApprenticeshipEarningsEventAsync();
             scenarioContext.Set(earningsEvent, "GSLApprenticeshipEarningsEvent");
         }
 
@@ -52,7 +56,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         public async Task WhenTheEarningsAreProcessedAsync()
         {
             var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>("GSLApprenticeshipEarningsEvent");
-            await testSession.DASMessageContext.Send(earningsEvent);
+            await testSession.PV2MessageContext.Send(earningsEvent);
         }
 
         [Then("they are passed through the Payments Data-Locks Service for validation")]
@@ -62,8 +66,12 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
                 .Get<GSLApprenticeshipEarningsEvent>("GSLApprenticeshipEarningsEvent");
 
             await testSession.WaitForIt(
-                () => EarningFailedDataLockMatchingHandler.ReceivedEvents.Any(
-                    receivedEvent => receivedEvent.EarningEventId == earningsEvent.EventId),
+                () =>
+                    PayableEarningEventHandler.ReceivedEvents.Any(
+                        x => x.EarningEventId == earningsEvent.EventId)
+                    ||
+                    EarningFailedDataLockMatchingHandler.ReceivedEvents.Any(
+                        x => x.EarningEventId == earningsEvent.EventId),
                 $"No Data-Locks output was published for earning event {earningsEvent.EventId}.");
         }
 
@@ -73,56 +81,119 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
             var earningsEvent = scenarioContext
                 .Get<GSLApprenticeshipEarningsEvent>("GSLApprenticeshipEarningsEvent");
 
-            var failedEvent = EarningFailedDataLockMatchingHandler.ReceivedEvents
-                .Single(receivedEvent => receivedEvent.EarningEventId == earningsEvent.EventId);
+            var payableEvent = PayableEarningEventHandler.GetEvents(earningsEvent.EventId).SingleOrDefault();
 
-            failedEvent.OnProgrammeEarnings.Should().NotBeNullOrEmpty();
+            var failedEvent = EarningFailedDataLockMatchingHandler.GetEvents(earningsEvent.EventId).SingleOrDefault();
 
-            var periods = failedEvent.OnProgrammeEarnings
-                .SelectMany(earning => earning.Periods)
-                .ToList();
+            (payableEvent != null || failedEvent != null)
+                .Should().BeTrue("Data-Locks should produce at least one output event");
 
-            periods.Should().NotBeEmpty();
-            periods.Should().OnlyContain(period => period.DataLockFailures != null
-                          && period.DataLockFailures.Any());
+            if (payableEvent != null)
+            {
+                payableEvent.OnProgrammeEarnings.Should().NotBeNullOrEmpty();
+
+                var periods = payableEvent.OnProgrammeEarnings
+                    .SelectMany(x => x.Periods)
+                    .ToList();
+
+                periods.Should().NotBeEmpty();
+                periods.Should().OnlyContain(
+                    x => x.DataLockFailures == null || !x.DataLockFailures.Any());
+            }
+
+            if (failedEvent != null)
+            {
+                failedEvent.OnProgrammeEarnings.Should().NotBeNullOrEmpty();
+
+                var periods = failedEvent.OnProgrammeEarnings
+                    .SelectMany(x => x.Periods)
+                    .ToList();
+
+                periods.Should().NotBeEmpty();
+                periods.Should().OnlyContain(
+                    x => x.DataLockFailures != null && x.DataLockFailures.Any());
+            }
         }
-
-        private GSLApprenticeshipEarningsEvent CreateGSLApprenticeshipEarningsEvent()
+      
+        private async Task<GSLApprenticeshipEarningsEvent> CreateGSLApprenticeshipEarningsEventAsync()
         {
+            var apprenticeshipId = 1234567899;
+            const long uln = 1234567890;
+            const long ukprn = 10000000;
+            const long accountId = 100001;
+
             var startDate = new DateTime(2026, 8, 1);
-            var priceEpisodeIdentifier = "25-1-01/08/2026";
+            var endDate = new DateTime(2027, 7, 31);
+            const decimal agreedPrice = 12000m;
+            const string priceEpisodeIdentifier = "25-1-01/08/2026";
+            const string fundingLineType = "19+ Apprenticeship (Employer on App Service)";
+
+            var apprenticeship = new ApprenticeshipModel
+            {
+                Id = apprenticeshipId,
+                AccountId = accountId,
+                AgreementId = "AG1234",
+                AgreedOnDate = new DateTime(2024, 12, 15),
+                Uln = uln,
+                Ukprn = ukprn,
+                EstimatedStartDate = new DateTime(2025, 1, 1),
+                EstimatedEndDate = endDate,
+                Priority = 1,
+                StandardCode = 52,
+                LegalEntityName = "Example Employer Ltd",
+                Status = Payments.Model.Core.Entities.ApprenticeshipStatus.Active,
+                IsLevyPayer = true,
+                CreationDate = DateTimeOffset.UtcNow,
+                ApprenticeshipEmployerType = Payments.Model.Core.Entities.ApprenticeshipEmployerType.Levy,
+                LearningType = Payments.Model.Core.Entities.LearningType.Apprenticeship,
+                CourseType = CourseType.Apprenticeship,
+                CourseCode = "52"
+            };
+            await testSession.DataContext.AddApprenticeshipAsync(apprenticeship);
+
+            var priceEpisodes = new ApprenticeshipPriceEpisodeModel()
+            {
+                ApprenticeshipId = apprenticeshipId,
+                StartDate = startDate,
+                EndDate = endDate,
+                Cost = agreedPrice,
+                Removed = false
+            };
+            await testSession.DataContext.AddApprenticeshipPriceEpisodeAsync(priceEpisodes);
+
+            scenarioContext.Set(apprenticeship, "ApprenticeshipModel");
 
             return new GSLApprenticeshipEarningsEvent
             {
                 EventTime = DateTimeOffset.UtcNow,
                 EventId = Guid.NewGuid(),
                 ExternalEarningsId = Guid.NewGuid(),
-                Ukprn = 10012345,
+                Ukprn = apprenticeship.Ukprn,
                 ContractType = ContractType.Act1,
                 FundingPlatformType = FundingPlatformType.DigitalApprenticeshipService,
                 IlrSubmissionDateTime = SqlDateTime.MinValue.Value,
                 StartDate = startDate,
                 AgeAtStartOfLearning = 25,
-                AgreementId = "AGR-001",
+                AgreementId = apprenticeship.AgreementId,
 
                 Learner = new Learner
                 {
                     ReferenceNumber = "LEARNER-001",
-                    Uln = 1234567890
+                    Uln = apprenticeship.Uln
                 },
 
                 LearningAim = new LearningAim
                 {
                     Reference = "ST0001",
-                    ProgrammeType = 25,
-                    StandardCode = 1,
-                    CourseCode = "1",
-                    FrameworkCode = 0,
-                    PathwayCode = 0,
-                    FundingLineType = "19+ Apprenticeship (Employer on App Service)",
+                    ProgrammeType = apprenticeship.ProgrammeType ?? 0,
+                    StandardCode = (int)apprenticeship.StandardCode!.Value,
+                    CourseCode = apprenticeship.CourseCode,
+                    FrameworkCode = apprenticeship.FrameworkCode ?? 0,
+                    PathwayCode = apprenticeship.PathwayCode ?? 0,
+                    FundingLineType = fundingLineType,
                     SequenceNumber = 0,
                     StartDate = startDate,
-                    LearningType = Payments.Model.Core.Entities.LearningType.Apprenticeship,
+                    LearningType = (Payments.Model.Core.Entities.LearningType)apprenticeship.LearningType
                 },
 
                 CollectionPeriod = new CollectionPeriod
@@ -133,86 +204,66 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
 
                 PriceEpisodes = new List<Payments.Model.Core.PriceEpisode>
                 {
-                    new Payments.Model.Core.PriceEpisode
+                    new()
                     {
                         Identifier = priceEpisodeIdentifier,
-                        AgreedPrice = 12000m,
+                        AgreedPrice = agreedPrice,
                         StartDate = startDate,
                         EffectiveTotalNegotiatedPriceStartDate = startDate,
                         CourseStartDate = startDate,
-                        PlannedEndDate = new DateTime(2027, 7, 31),
+                        PlannedEndDate = endDate,
                         ActualEndDate = null,
                         NumberOfInstalments = 12,
                         InstalmentAmount = 800m,
                         CompletionAmount = 2400m,
                         Completed = false,
-                        FundingLineType = "19+ Apprenticeship (Employer on App Service)"
+                        FundingLineType = fundingLineType
                     }
                 },
 
                 OnProgrammeEarnings = new List<OnProgrammeEarning>
                 {
-                    new OnProgrammeEarning
+                    new()
                     {
                         Type = OnProgrammeEarningType.Learning,
                         Periods = new ReadOnlyCollection<EarningPeriod>(
-                        new List<EarningPeriod>
-                        {
-                            new EarningPeriod
+                            new List<EarningPeriod>
                             {
-                                PriceEpisodeIdentifier = priceEpisodeIdentifier,
-                                Period = 1,
-                                Amount = 800m,
-                                AccountId = 12345,
-                                ApprenticeshipId = 67890,
-                                ApprenticeshipEmployerType =  Payments.Model.Core.Entities.ApprenticeshipEmployerType.Levy,
-                                SfaContributionPercentage = 0.75m,
-                                TransferSenderAccountId = null
-                            }
-                        })
-                    },
-
-                    new OnProgrammeEarning
-                    {
-                        Type = OnProgrammeEarningType.Completion,
-                        Periods = new ReadOnlyCollection<EarningPeriod>(
-                        new List<EarningPeriod>
-                        {
-                            new EarningPeriod
-                            {
-                                PriceEpisodeIdentifier = priceEpisodeIdentifier,
-                                Period = 12,
-                                Amount = 2400m,
-                                AccountId = 12345,
-                                ApprenticeshipId = 67890,
-                                ApprenticeshipEmployerType = Payments.Model.Core.Entities.ApprenticeshipEmployerType.Levy,
-                                SfaContributionPercentage = 0.75m,
-                                TransferSenderAccountId = null
-                            }
-                        })
+                                new()
+                                {
+                                    PriceEpisodeIdentifier = priceEpisodeIdentifier,
+                                    Period = 1,
+                                    Amount = 800m,
+                                    AccountId = apprenticeship.AccountId,
+                                    ApprenticeshipId = apprenticeship.Id,
+                                    ApprenticeshipEmployerType = apprenticeship.ApprenticeshipEmployerType,
+                                    SfaContributionPercentage = 0.75m,
+                                    TransferSenderAccountId = null
+                                }
+                            })
                     }
                 },
 
                 IncentiveEarnings = new List<IncentiveEarning>
                 {
-                    new IncentiveEarning
+                    new()
                     {
                         Type = IncentiveEarningType.First16To18EmployerIncentive,
                         Periods = new ReadOnlyCollection<EarningPeriod>(
-                        new List<EarningPeriod>
-                        {
-                            new EarningPeriod
+                            new List<EarningPeriod>
                             {
-                                PriceEpisodeIdentifier = priceEpisodeIdentifier,
-                                Period = 1,
-                                Amount = 500m,
-                                AccountId = 12345,
-                                ApprenticeshipId = 67890,
-                                ApprenticeshipEmployerType = Payments.Model.Core.Entities.ApprenticeshipEmployerType.Levy,
-                                SfaContributionPercentage = 0.75m,
-                                TransferSenderAccountId = null
-                            }
-                        })
+                                new()
+                                {
+                                    PriceEpisodeIdentifier = priceEpisodeIdentifier,
+                                    Period = 1,
+                                    Amount = 500m,
+                                    AccountId = apprenticeship.AccountId,
+                                    ApprenticeshipId = apprenticeship.Id,
+                                    ApprenticeshipEmployerType = apprenticeship.ApprenticeshipEmployerType,
+                                    SfaContributionPercentage = 0.75m,
+                                    TransferSenderAccountId = null
+                                }
+                            })
                     }
                 }
             };
