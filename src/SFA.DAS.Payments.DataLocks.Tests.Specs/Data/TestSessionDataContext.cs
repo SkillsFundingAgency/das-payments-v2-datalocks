@@ -16,7 +16,6 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
 
         public virtual DbSet<ApprenticeshipModel> Apprenticeship { get; set; }
         public virtual DbSet<ApprenticeshipPriceEpisodeModel> ApprenticeshipPriceEpisode { get; set; }
-        public virtual DbSet<ApprenticeshipPauseModel> ApprenticeshipPause { get; set; }
 
         public TestSessionDataContext(string connectionString)
         {
@@ -34,7 +33,6 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
             modelBuilder.HasDefaultSchema("Payments2");
             modelBuilder.ApplyConfiguration(new ApprenticeshipConfiguration());
             modelBuilder.ApplyConfiguration(new ApprenticeshipPriceEpisodeConfiguration());
-            modelBuilder.ApplyConfiguration(new ApprenticeshipPauseConfiguration());
         }
 
         public async Task ClearApprenticeshipAsync(long apprenticeshipId)

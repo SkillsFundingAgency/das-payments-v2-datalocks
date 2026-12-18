@@ -12,11 +12,11 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data.Configurations
 
             builder.HasKey(x => x.Id);
 
-            builder.Property(x => x.ApprenticeshipId).IsRequired();
-            builder.Property(x => x.StartDate).IsRequired();
-            builder.Property(x => x.EndDate);
-            builder.Property(x => x.Cost).IsRequired();
-            builder.Property(x => x.Removed).IsRequired();
+            builder.Property(x => x.ApprenticeshipId).HasColumnName("ApprenticeshipId").IsRequired();
+            builder.Property(x => x.StartDate).HasColumnName("StartDate").IsRequired();
+            builder.Property(x => x.EndDate).HasColumnName("EndDate");
+            builder.Property(x => x.Cost).HasColumnName("Cost").IsRequired();
+            builder.Property(x => x.Removed).HasColumnName("Removed").IsRequired();
         }
     }
 }

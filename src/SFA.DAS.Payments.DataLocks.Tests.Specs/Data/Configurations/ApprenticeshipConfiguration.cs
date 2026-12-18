@@ -22,11 +22,9 @@ public class ApprenticeshipConfiguration
         builder.Property(x => x.IsLevyPayer).IsRequired();
         builder.Property(x => x.CreationDate).IsRequired();
         builder.Property(x => x.ApprenticeshipEmployerType).IsRequired();
-        builder.Property(x => x.CreationDate).HasDefaultValue();
-        builder.Property(x => x.CourseCode);
-        builder.Property(x => x.LearningType);
-        builder.Property(x => x.CourseType);
+        builder.Property(x => x.FrameworkCode).HasColumnName("FrameworkCode");
+        builder.Property(x => x.PathwayCode).HasColumnName("PathwayCode");
 
-        builder.Ignore(x => x.ApprenticeshipPriceEpisodes);
+        builder.HasMany(x => x.ApprenticeshipPriceEpisodes).WithOne().HasForeignKey(p => p.ApprenticeshipId);
     }
 }
