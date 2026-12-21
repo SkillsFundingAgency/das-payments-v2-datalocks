@@ -10,8 +10,8 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
     [Binding]
     public class TestRunBindings
     {
-
         public static IEndpointInstance PV2Endpoint { get; private set; }
+        public static IEndpointInstance DASEndpoint { get; private set; }
         public static IConfiguration Config { get; private set; }
         private static string TestEndpointName => Config["TestEndpointName"]
                                                   ?? throw new InvalidOperationException(
@@ -27,6 +27,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
 
             System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
 
+            DASEndpoint = await CreateEndpoint("DASServiceBusConnectionString");
             PV2Endpoint = await CreateEndpoint("ServiceBusConnectionString", sendOnly: false,
                         eventsToSubscribeTo: new[]
                         {
@@ -35,7 +36,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
                         });
         }
 
-        public static async Task<IEndpointInstance> CreateEndpoint(string connectionName, bool sendOnly = false, Type[] eventsToSubscribeTo = null)
+        public static async Task<IEndpointInstance> CreateEndpoint(string connectionName, bool sendOnly = false, Type[]? eventsToSubscribeTo = null)
         {
             var connectionString = Config.GetConnectionString(connectionName);
             if (string.IsNullOrWhiteSpace(connectionString))

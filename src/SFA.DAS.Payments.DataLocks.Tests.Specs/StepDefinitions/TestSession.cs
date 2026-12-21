@@ -18,6 +18,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         public TimeSpan TimeToPause => TimeSpan.FromSeconds(2);
         public long JobId { get; set; }
         public MessagingContext PV2MessageContext { get; }
+        public MessagingContext DASMessageContext { get; }
 
         public TestSession()
         {
@@ -25,6 +26,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
             DataContext = new TestSessionDataContext(cnn);
             JobId = GenerateId();
             PV2MessageContext = new MessagingContext(TestRunBindings.PV2Endpoint);
+            DASMessageContext = new MessagingContext(TestRunBindings.DASEndpoint);
         }
 
         public long GenerateId(int maxValue = 1000000)

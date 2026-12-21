@@ -21,6 +21,9 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
     [Binding]
     public sealed class GSLApprenticeshipPauseResumeSteps
     {
+        private const string ApprenticeshipModelKey = nameof(ApprenticeshipModel);
+        private const string GSLApprenticeshipEarningsEventKey = nameof(GSLApprenticeshipEarningsEvent);
+
         private readonly ScenarioContext scenarioContext;
         private readonly TestSession testSession;
 
@@ -42,7 +45,9 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         [AfterScenario]
         public async Task CleanUpApprenticeshipAsync()
         {
-            var apprenticeship = scenarioContext.Get<ApprenticeshipModel>("ApprenticeshipModel");
+            var apprenticeship = scenarioContext.Get<ApprenticeshipModel>(ApprenticeshipModelKey);
+
+            await testSession.DataContext.ClearApprenticeshipPauseAsync(apprenticeship.Id);
             await testSession.DataContext.ClearApprenticeshipAsync(apprenticeship.Id);
         }
 
@@ -50,20 +55,20 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         public async Task GivenGSLApprenticeshipEarningsAreReceivedFromTheASEarningsCalcAsync()
         {
             var earningsEvent = await CreateGSLApprenticeshipEarningsEventAsync();
-            scenarioContext.Set(earningsEvent, "GSLApprenticeshipEarningsEvent");
+            scenarioContext.Set(earningsEvent, GSLApprenticeshipEarningsEventKey);
         }
 
         [When("the earnings are processed")]
         public async Task WhenTheEarningsAreProcessedAsync()
         {
-            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>("GSLApprenticeshipEarningsEvent");
+            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>(GSLApprenticeshipEarningsEventKey);
             await testSession.PV2MessageContext.Send(earningsEvent);
         }
 
         [Then("they are passed through the Payments Data-Locks Service for validation")]
         public async Task ThenTheyArePassedThroughThePaymentsDataLocksServiceForValidationAsync()
         {
-            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>("GSLApprenticeshipEarningsEvent");
+            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>(GSLApprenticeshipEarningsEventKey);
 
             await testSession.WaitForIt(
                 () =>
@@ -74,7 +79,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         [Then("they are processed using the existing Data-Locks validation flow")]
         public void ThenTheyAreProcessedUsingTheExistingDataLocksValidationFlowAsync()
         {
-            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>("GSLApprenticeshipEarningsEvent");
+            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>(GSLApprenticeshipEarningsEventKey);
 
             var message = PayableEarningEventHandler
                 .GetEvents(earningsEvent.EventId)
@@ -99,24 +104,37 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         public async Task GivenGSLApprenticeshipEarningsAreBeingProcessed()
         {
             var earningsEvent = await CreateGSLApprenticeshipEarningsEventAsync();
-            scenarioContext.Set(earningsEvent, "GSLApprenticeshipEarningsEvent");
+            scenarioContext.Set(earningsEvent, GSLApprenticeshipEarningsEventKey);
         }
 
         [Given("the training is currently paused")]
         public async Task GivenTheTrainingIsCurrentlyPausedAsync()
         {
-            var apprenticeship = scenarioContext.Get<ApprenticeshipModel>("ApprenticeshipModel");
-            apprenticeship.Status = Payments.Model.Core.Entities.ApprenticeshipStatus.Paused;
-            await testSession.DataContext.SaveChangesAsync();
+            var apprenticeship = scenarioContext.Get<ApprenticeshipModel>(ApprenticeshipModelKey);
 
-            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>("GSLApprenticeshipEarningsEvent");
+            await testSession.DASMessageContext.Send(new ApprenticeshipPausedEvent
+            {
+                ApprenticeshipId = apprenticeship.Id,
+                PausedOn = apprenticeship.EstimatedStartDate.AddDays(1)
+            });
+
+            await testSession.WaitForIt(
+                () => testSession.DataContext.Apprenticeship
+                    .AsNoTracking()
+                    .Any(x => x.Id == apprenticeship.Id &&
+                              x.Status == Payments.Model.Core.Entities.ApprenticeshipStatus.Paused),
+                $"Apprenticeship {apprenticeship.Id} was not paused.");
+
+            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>(
+                GSLApprenticeshipEarningsEventKey);
+
             await testSession.PV2MessageContext.Send(earningsEvent);
         }
 
         [When("the earnings are validated by the Payments Data-Locks Service")]
         public async Task WhenTheEarningsAreValidated()
         {
-            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>("GSLApprenticeshipEarningsEvent");
+            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>(GSLApprenticeshipEarningsEventKey);
 
             await testSession.WaitForIt(
                 () => EarningFailedDataLockMatchingHandler.ReceivedEvents.Any(
@@ -127,7 +145,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         [Then("the applicable on-programme earnings are not added to Payable Earnings")]
         public void ThenTheApplicableOnProgrammeEarningsAreNotAddedToPayableEarnings()
         {
-            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>("GSLApprenticeshipEarningsEvent");
+            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>(GSLApprenticeshipEarningsEventKey);
 
             var payableEvents = PayableEarningEventHandler.ReceivedEvents
                 .Where(x => x.EarningEventId == earningsEvent.EventId)
@@ -145,7 +163,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         [Then("the paused earnings are added to Non-Payable Earnings")]
         public void ThenThePausedEarningsAreAddedToNonPayableEarnings()
         {
-            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>("GSLApprenticeshipEarningsEvent");
+            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>(GSLApprenticeshipEarningsEventKey);
 
             var failedEvent = EarningFailedDataLockMatchingHandler.ReceivedEvents
                 .Single(x => x.EarningEventId == earningsEvent.EventId);
@@ -163,6 +181,73 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
             periods.Should().OnlyContain(
                 x => x.DataLockFailures != null &&
                      x.DataLockFailures.Any());
+        }
+
+        [Given("training has been resumed following a previous pause")]
+        public async Task GivenTrainingHasBeenResumedFollowingAPreviousPauseAsync()
+        {
+            var earningsEvent = await CreateGSLApprenticeshipEarningsEventAsync();
+            var apprenticeship = scenarioContext.Get<ApprenticeshipModel>(ApprenticeshipModelKey);
+
+            var pausedOn = apprenticeship.EstimatedStartDate.AddDays(1);
+            var resumedOn = pausedOn.AddDays(1);
+
+            await testSession.DASMessageContext.Send(new ApprenticeshipPausedEvent
+            {
+                ApprenticeshipId = apprenticeship.Id,
+                PausedOn = pausedOn
+            });
+
+            await testSession.WaitForIt(
+                () => testSession.DataContext.Apprenticeship
+                    .AsNoTracking()
+                    .Any(x => x.Id == apprenticeship.Id &&
+                              x.Status == Payments.Model.Core.Entities.ApprenticeshipStatus.Paused),
+                $"Apprenticeship {apprenticeship.Id} was not paused.");
+
+            await testSession.DASMessageContext.Send(new ApprenticeshipResumedEvent
+            {
+                ApprenticeshipId = apprenticeship.Id,
+                ResumedOn = resumedOn
+            });
+
+            await testSession.WaitForIt(
+                () => testSession.DataContext.Apprenticeship
+                    .AsNoTracking()
+                    .Any(x => x.Id == apprenticeship.Id &&
+                              x.Status == Payments.Model.Core.Entities.ApprenticeshipStatus.Active),
+                $"Apprenticeship {apprenticeship.Id} was not resumed.");
+
+            scenarioContext.Set(earningsEvent, GSLApprenticeshipEarningsEventKey);
+        }
+
+        [When("subsequent GSL Apprenticeship earnings are processed")]
+        public async Task WhenSubsequentGSLApprenticeshipEarningsAreProcessedAsync()
+        {
+            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>(GSLApprenticeshipEarningsEventKey);
+
+            await testSession.PV2MessageContext.Send(earningsEvent);
+        }
+
+        [Then("the pause status no longer prevents eligible earnings from being added to Payable Earnings")]
+        public async Task ThenThePauseStatusNoLongerPreventsEligibleEarningsFromBeingAddedToPayableEarningsAsync()
+        {
+            var earningsEvent = scenarioContext.Get<GSLApprenticeshipEarningsEvent>(GSLApprenticeshipEarningsEventKey);
+
+            await testSession.WaitForIt(
+                () => PayableEarningEventHandler.GetEvents(earningsEvent.EventId).Any(),
+                $"No payable event was published for earning event {earningsEvent.EventId}.");
+
+            var payableEvent = PayableEarningEventHandler.GetEvents(earningsEvent.EventId)
+                .Single();
+
+            var periods = payableEvent.OnProgrammeEarnings
+                .SelectMany(x => x.Periods)
+                .ToList();
+
+            periods.Should().ContainSingle(x => x.Period == 4);
+            periods.Should().OnlyContain(
+                x => x.DataLockFailures == null || !x.DataLockFailures.Any());
         }
 
         private async Task<GSLApprenticeshipEarningsEvent> CreateGSLApprenticeshipEarningsEventAsync()
@@ -230,7 +315,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
 
             await testSession.DataContext.AddApprenticeshipPriceEpisodeAsync(apprenticeshipPriceEpisode);
 
-            scenarioContext.Set(apprenticeship, "ApprenticeshipModel");
+            scenarioContext.Set(apprenticeship, ApprenticeshipModelKey);
 
             // GSL Apprenticeship earnings event
             return new GSLApprenticeshipEarningsEvent

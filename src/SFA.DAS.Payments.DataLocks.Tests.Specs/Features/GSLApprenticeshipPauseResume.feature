@@ -17,3 +17,8 @@ And the training is currently paused
 When the earnings are validated by the Payments Data-Locks Service
 Then the applicable on-programme earnings are not added to Payable Earnings
 And the paused earnings are added to Non-Payable Earnings
+
+Scenario Outline: Apply Resume status to GSL Apprenticeship earnings
+Given training has been resumed following a previous pause
+When subsequent GSL Apprenticeship earnings are processed
+Then the pause status no longer prevents eligible earnings from being added to Payable Earnings

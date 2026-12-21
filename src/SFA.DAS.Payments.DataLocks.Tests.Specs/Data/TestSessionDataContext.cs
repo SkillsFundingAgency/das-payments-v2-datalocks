@@ -37,7 +37,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
 
         public async Task ClearApprenticeshipAsync(long apprenticeshipId)
         {
-            var apprenticeship = await Apprenticeship   
+            var apprenticeship = await Apprenticeship
                 .SingleOrDefaultAsync(x => x.Id == apprenticeshipId);
 
             if (apprenticeship != null)
@@ -45,6 +45,12 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
                 Apprenticeship.Remove(apprenticeship);
                 await SaveChangesAsync();
             }
+        }
+
+        public async Task ClearApprenticeshipPauseAsync(long apprenticeshipId)
+        {
+            await Database.ExecuteSqlInterpolatedAsync(
+                $"DELETE FROM [Payments2].[ApprenticeshipPause] WHERE [ApprenticeshipId] = {apprenticeshipId}");
         }
 
         public async Task AddApprenticeshipAsync(ApprenticeshipCreatedEvent apprenticeship)
