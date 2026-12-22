@@ -18,6 +18,7 @@ using System.Threading.Tasks;
 
 namespace SFA.DAS.Payments.DataLocks.Application.Services
 {
+
     public class DataLockProcessor : IDataLockProcessor
     {
         private readonly IMapper mapper;
@@ -25,17 +26,20 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
         private readonly IOnProgrammeAndIncentiveEarningPeriodsValidationProcessor onProgrammeAndIncentiveEarningPeriodsValidationProcessor;
         private readonly IFunctionalSkillEarningPeriodsValidationProcessor functionalSkillEarningPeriodsValidationProcessor;
         private readonly IDuplicateEarningEventService duplicateEarningEventService;
+        private readonly IGSLApprenticeshipEarningPeriodsValidationProcessor gslApprenticeshipEarningPeriodsValidationProcessor;
 
         public DataLockProcessor(IMapper mapper, ILearnerMatcher learnerMatcher,
             IOnProgrammeAndIncentiveEarningPeriodsValidationProcessor onProgrammeAndIncentiveEarningPeriodsValidationProcessor,
             IFunctionalSkillEarningPeriodsValidationProcessor functionalSkillEarningPeriodsValidationProcessor,
-            IDuplicateEarningEventService duplicateEarningEventService)
+            IDuplicateEarningEventService duplicateEarningEventService,
+            IGSLApprenticeshipEarningPeriodsValidationProcessor gslApprenticeshipEarningPeriodsValidationProcessor)
         {
             this.mapper = mapper;
             this.learnerMatcher = learnerMatcher;
             this.onProgrammeAndIncentiveEarningPeriodsValidationProcessor = onProgrammeAndIncentiveEarningPeriodsValidationProcessor;
             this.functionalSkillEarningPeriodsValidationProcessor = functionalSkillEarningPeriodsValidationProcessor;
             this.duplicateEarningEventService = duplicateEarningEventService ?? throw new ArgumentNullException(nameof(duplicateEarningEventService));
+            this.gslApprenticeshipEarningPeriodsValidationProcessor = gslApprenticeshipEarningPeriodsValidationProcessor;
         }
 
         public async Task<List<DataLockEvent>> GetPaymentEvents(ApprenticeshipContractType1EarningEvent earningEvent, CancellationToken cancellationToken)
@@ -51,33 +55,13 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
             var learnerMatchResult = await learnerMatcher.MatchLearner(earningEvent.Ukprn, earningEvent.Learner.Uln).ConfigureAwait(false);
             if (learnerMatchResult.DataLockErrorCode.HasValue)
             {
-                var nonPayableEvent =
-                    mapper.Map<EarningFailedDataLockMatching>(earningEvent);
-
-                dataLockEvents = CreateDataLockEvents(nonPayableEvent, learnerMatchResult.DataLockErrorCode.Value);
+                dataLockEvents = CreateDataLockEvents(earningEvent, learnerMatchResult.DataLockErrorCode.Value);
                 return dataLockEvents;
             }
 
             var apprenticeshipsForUln = learnerMatchResult.Apprenticeships;
-
-            var onProgrammeEarning =
-                GetOnProgrammeEarnings(
-                    earningEvent.Ukprn,
-                    earningEvent.Learner.Uln,
-                    earningEvent.PriceEpisodes,
-                    earningEvent.OnProgrammeEarnings,
-                    earningEvent.LearningAim,
-                    earningEvent.CollectionYear,
-                    apprenticeshipsForUln);
-
-            var incentiveEarnings = GetIncentiveEarnings(
-                    earningEvent.Ukprn,
-                    earningEvent.Learner.Uln,
-                    earningEvent.PriceEpisodes,
-                    earningEvent.IncentiveEarnings,
-                    earningEvent.LearningAim,
-                    earningEvent.CollectionYear,
-                    apprenticeshipsForUln);
+            var onProgrammeEarning = GetOnProgrammeEarnings(earningEvent, apprenticeshipsForUln);
+            var incentiveEarnings = GetIncentiveEarnings(earningEvent, apprenticeshipsForUln);
 
             if (onProgrammeEarning.validOnProgEarnings.Any())
             {
@@ -162,8 +146,43 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
             return dataLockEvents;
         }
 
+        private (List<OnProgrammeEarning> validOnProgEarnings, List<OnProgrammeEarning> invalidOnProgEarnings) GetOnProgrammeEarnings(
+            ApprenticeshipContractTypeEarningsEvent earningEvent,
+            List<ApprenticeshipModel> apprenticeshipsForUln)
+        {
+            var validOnProgEarnings = new List<OnProgrammeEarning>();
+            var invalidOnProgEarnings = new List<OnProgrammeEarning>();
+
+            foreach (var onProgrammeEarning in earningEvent.OnProgrammeEarnings)
+            {
+                var validationResult = onProgrammeAndIncentiveEarningPeriodsValidationProcessor
+                    .ValidatePeriods(
+                        earningEvent.Ukprn,
+                        earningEvent.Learner.Uln,
+                        earningEvent.PriceEpisodes,
+                        onProgrammeEarning.Periods.ToList(),
+                        (TransactionType)onProgrammeEarning.Type,
+                        apprenticeshipsForUln,
+                        earningEvent.LearningAim,
+                        earningEvent.CollectionYear);
+
+                if (validationResult.ValidPeriods.Any())
+                {
+                    validOnProgEarnings.Add(CreateOnProgrammeEarning(onProgrammeEarning, validationResult.ValidPeriods));
+                }
+
+                if (validationResult.InValidPeriods.Any())
+                {
+                    invalidOnProgEarnings.Add(CreateOnProgrammeEarning(onProgrammeEarning, validationResult.InValidPeriods));
+                }
+            }
+
+            return (validOnProgEarnings, invalidOnProgEarnings);
+        }
+
         private (List<FunctionalSkillEarning> validEarnings, List<FunctionalSkillEarning> invalidEarnings) GetFunctionalSkillEarnings(
-            Act1FunctionalSkillEarningsEvent earningEvent, List<ApprenticeshipModel> apprenticeshipsForUln)
+            Act1FunctionalSkillEarningsEvent earningEvent,
+            List<ApprenticeshipModel> apprenticeshipsForUln)
         {
             var validEarnings = new List<FunctionalSkillEarning>();
             var invalidEarnings = new List<FunctionalSkillEarning>();
@@ -191,6 +210,81 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
             }
 
             return (validEarnings, invalidEarnings);
+        }
+
+        private (List<IncentiveEarning> validIncentiveEarnings, List<IncentiveEarning> invalidIncentiveEarning) GetIncentiveEarnings(
+                ApprenticeshipContractTypeEarningsEvent earningEvent,
+                List<ApprenticeshipModel> apprenticeshipsForUln)
+        {
+            var validIncentiveEarnings = new List<IncentiveEarning>();
+            var invalidIncentiveEarning = new List<IncentiveEarning>();
+
+            foreach (var incentiveEarning in earningEvent.IncentiveEarnings)
+            {
+                var validationResult = onProgrammeAndIncentiveEarningPeriodsValidationProcessor
+                    .ValidatePeriods(
+                        earningEvent.Ukprn,
+                        earningEvent.Learner.Uln,
+                        earningEvent.PriceEpisodes,
+                        incentiveEarning.Periods.ToList(),
+                        (TransactionType)incentiveEarning.Type,
+                        apprenticeshipsForUln,
+                        earningEvent.LearningAim,
+                        earningEvent.CollectionYear);
+
+                if (validationResult.ValidPeriods.Any())
+                {
+                    validIncentiveEarnings.Add(CreateIncentiveEarning(incentiveEarning, validationResult.ValidPeriods));
+                }
+
+                if (validationResult.InValidPeriods.Any())
+                {
+                    invalidIncentiveEarning.Add(CreateIncentiveEarning(incentiveEarning, validationResult.InValidPeriods));
+                }
+            }
+
+            return (validIncentiveEarnings, invalidIncentiveEarning);
+        }
+
+        private List<DataLockEvent> CreateDataLockEvents(ApprenticeshipContractType1EarningEvent earningEvent, DataLockErrorCode dataLockErrorCode)
+        {
+            var dataLockEvents = new List<DataLockEvent>();
+            var nonPayableEarning = mapper.Map<EarningFailedDataLockMatching>(earningEvent);
+
+            foreach (var onProgrammeEarning in nonPayableEarning.OnProgrammeEarnings)
+            {
+                foreach (var period in onProgrammeEarning.Periods)
+                {
+                    period.DataLockFailures = new List<DataLockFailure>
+                        {
+                            new DataLockFailure
+                            {
+                                DataLockError = dataLockErrorCode
+                            }
+                        };
+                }
+            }
+
+            foreach (var incentiveEarning in nonPayableEarning.IncentiveEarnings)
+            {
+                foreach (var period in incentiveEarning.Periods)
+                {
+                    period.DataLockFailures = new List<DataLockFailure>
+                    {
+                        new DataLockFailure
+                        {
+                            DataLockError = dataLockErrorCode
+                        }
+                    };
+                }
+            }
+
+            if (nonPayableEarning.OnProgrammeEarnings.Any() || nonPayableEarning.IncentiveEarnings.Any())
+            {
+                dataLockEvents.Add(nonPayableEarning);
+            }
+
+            return dataLockEvents;
         }
 
         private static OnProgrammeEarning CreateOnProgrammeEarning(OnProgrammeEarning onProgrammeEarning, List<EarningPeriod> periods)
@@ -226,167 +320,97 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
         {
             var dataLockEvents = new List<DataLockEvent>();
 
-            if (await duplicateEarningEventService.IsDuplicate(earningEvent, cancellationToken).ConfigureAwait(false))
+            if (await duplicateEarningEventService.IsDuplicate(earningEvent, cancellationToken)
+                    .ConfigureAwait(false))
             {
                 return dataLockEvents;
             }
 
-            var learnerMatchResult = await learnerMatcher.MatchLearner(earningEvent.Ukprn, earningEvent.Learner.Uln).ConfigureAwait(false);
+            var learnerMatchResult = await learnerMatcher
+                .MatchLearner(earningEvent.Ukprn, earningEvent.Learner.Uln)
+                .ConfigureAwait(false);
 
             if (learnerMatchResult.DataLockErrorCode.HasValue)
             {
-                var nonPayableEvent =
-                    mapper.Map<EarningFailedDataLockMatching>(earningEvent);
-
-                dataLockEvents = CreateDataLockEvents(nonPayableEvent, learnerMatchResult.DataLockErrorCode.Value);
+                dataLockEvents = CreateDataLockEvents(earningEvent, learnerMatchResult.DataLockErrorCode.Value);
                 return dataLockEvents;
             }
 
-            var apprenticeshipsForUln = learnerMatchResult.Apprenticeships;
+            var (validEarnings, invalidEarnings) = GetGSLOnProgrammeEarnings(earningEvent, learnerMatchResult.Apprenticeships);
 
-            var onProgrammeEarning = GetOnProgrammeEarnings(
-                earningEvent.Ukprn,
-                earningEvent.Learner.Uln,
-                earningEvent.PriceEpisodes,
-                earningEvent.OnProgrammeEarnings,
-                earningEvent.LearningAim,
-                earningEvent.CollectionYear,
-                apprenticeshipsForUln);
-
-            var incentiveEarnings = GetIncentiveEarnings(
-                earningEvent.Ukprn,
-                earningEvent.Learner.Uln,
-                earningEvent.PriceEpisodes,
-                earningEvent.IncentiveEarnings,
-                earningEvent.LearningAim,
-                earningEvent.CollectionYear,
-                apprenticeshipsForUln);
-
-            if (onProgrammeEarning.validOnProgEarnings.Any())
+            if (validEarnings.Any())
             {
                 var payableEvent = mapper.Map<PayableEarningEvent>(earningEvent);
-                payableEvent.OnProgrammeEarnings = onProgrammeEarning.validOnProgEarnings;
-                payableEvent.IncentiveEarnings = incentiveEarnings.validIncentiveEarnings;
+                payableEvent.OnProgrammeEarnings = validEarnings;
                 dataLockEvents.Add(payableEvent);
             }
 
-            if (onProgrammeEarning.invalidOnProgEarnings.Any())
+            if (invalidEarnings.Any())
             {
-                var nonPayableEvent = mapper.Map<EarningFailedDataLockMatching>(earningEvent);
-
-                nonPayableEvent.OnProgrammeEarnings = onProgrammeEarning.invalidOnProgEarnings;
-                nonPayableEvent.IncentiveEarnings = incentiveEarnings.invalidIncentiveEarning;
-
-                dataLockEvents.Add(nonPayableEvent);
+                var failedEvent = mapper.Map<EarningFailedDataLockMatching>(earningEvent);
+                failedEvent.OnProgrammeEarnings = invalidEarnings;
+                dataLockEvents.Add(failedEvent);
             }
 
             return dataLockEvents;
         }
 
-        private (List<OnProgrammeEarning> validOnProgEarnings, List<OnProgrammeEarning> invalidOnProgEarnings)
-            GetOnProgrammeEarnings(long ukprn, long uln, List<PriceEpisode> priceEpisodes,
-                IEnumerable<OnProgrammeEarning> earnings, LearningAim learningAim, int collectionYear,
-                List<ApprenticeshipModel> apprenticeshipsForUln)
+        private List<DataLockEvent> CreateDataLockEvents(GSLApprenticeshipEarningsEvent earningEvent, DataLockErrorCode dataLockErrorCode)
         {
-            var validOnProgEarnings = new List<OnProgrammeEarning>();
-            var invalidOnProgEarnings = new List<OnProgrammeEarning>();
-
-            foreach (var onProgrammeEarning in earnings)
-            {
-                var validationResult = onProgrammeAndIncentiveEarningPeriodsValidationProcessor
-                    .ValidatePeriods(
-                        ukprn,
-                        uln,
-                        priceEpisodes,
-                        onProgrammeEarning.Periods.ToList(),
-                        (TransactionType)onProgrammeEarning.Type,
-                        apprenticeshipsForUln,
-                        learningAim,
-                        collectionYear);
-
-                if (validationResult.ValidPeriods.Any())
-                {
-                    validOnProgEarnings.Add(CreateOnProgrammeEarning(onProgrammeEarning, validationResult.ValidPeriods));
-                }
-
-                if (validationResult.InValidPeriods.Any())
-                {
-                    invalidOnProgEarnings.Add(CreateOnProgrammeEarning(onProgrammeEarning, validationResult.InValidPeriods));
-                }
-            }
-
-            return (validOnProgEarnings, invalidOnProgEarnings);
-        }
-
-        private (List<IncentiveEarning> validIncentiveEarnings, List<IncentiveEarning> invalidIncentiveEarning)
-            GetIncentiveEarnings(long ukprn, long uln, List<PriceEpisode> priceEpisodes,
-                IEnumerable<IncentiveEarning> earnings, LearningAim learningAim, int collectionYear,
-                List<ApprenticeshipModel> apprenticeshipsForUln)
-        {
-            var validIncentiveEarnings = new List<IncentiveEarning>();
-            var invalidIncentiveEarning = new List<IncentiveEarning>();
-
-            foreach (var incentiveEarning in earnings)
-            {
-                var validationResult = onProgrammeAndIncentiveEarningPeriodsValidationProcessor
-                    .ValidatePeriods(
-                        ukprn,
-                        uln,
-                        priceEpisodes,
-                        incentiveEarning.Periods.ToList(),
-                        (TransactionType)incentiveEarning.Type,
-                        apprenticeshipsForUln,
-                        learningAim,
-                        collectionYear);
-
-                if (validationResult.ValidPeriods.Any())
-                {
-                    validIncentiveEarnings.Add(
-                        CreateIncentiveEarning(incentiveEarning, validationResult.ValidPeriods));
-                }
-
-                if (validationResult.InValidPeriods.Any())
-                {
-                    invalidIncentiveEarning.Add(
-                        CreateIncentiveEarning(incentiveEarning, validationResult.InValidPeriods));
-                }
-            }
-
-            return (validIncentiveEarnings, invalidIncentiveEarning);
-        }
-
-        private static List<DataLockEvent> CreateDataLockEvents(EarningFailedDataLockMatching nonPayableEvent, DataLockErrorCode dataLockErrorCode)
-        {
-            AddDataLockFailures(
-                nonPayableEvent.OnProgrammeEarnings.SelectMany(earning => earning.Periods),
-                dataLockErrorCode);
-
-            AddDataLockFailures(
-                nonPayableEvent.IncentiveEarnings.SelectMany(earning => earning.Periods),
-                dataLockErrorCode);
-
             var dataLockEvents = new List<DataLockEvent>();
+            var nonPayableEarning = mapper.Map<EarningFailedDataLockMatching>(earningEvent);
 
-            if (nonPayableEvent.OnProgrammeEarnings.Any() || nonPayableEvent.IncentiveEarnings.Any())
+            foreach (var onProgrammeEarning in nonPayableEarning.OnProgrammeEarnings)
             {
-                dataLockEvents.Add(nonPayableEvent);
+                foreach (var period in onProgrammeEarning.Periods)
+                {
+                    period.DataLockFailures = new List<DataLockFailure>
+                    {
+                        new DataLockFailure
+                        {
+                            DataLockError = dataLockErrorCode
+                        }
+                    };
+                }
+            }
+
+            if (nonPayableEarning.OnProgrammeEarnings.Any())
+            {
+                dataLockEvents.Add(nonPayableEarning);
             }
 
             return dataLockEvents;
         }
 
-        private static void AddDataLockFailures(IEnumerable<EarningPeriod> periods, DataLockErrorCode dataLockErrorCode)
+        private (List<OnProgrammeEarning> validEarnings, List<OnProgrammeEarning> invalidEarnings)
+            GetGSLOnProgrammeEarnings(GSLApprenticeshipEarningsEvent earningEvent, List<ApprenticeshipModel> apprenticeships)
         {
-            foreach (var period in periods)
+            var validEarnings = new List<OnProgrammeEarning>();
+            var invalidEarnings = new List<OnProgrammeEarning>();
+
+            foreach (var earning in earningEvent.OnProgrammeEarnings)
             {
-                period.DataLockFailures = new List<DataLockFailure>
+                var result = gslApprenticeshipEarningPeriodsValidationProcessor.ValidatePeriods(
+                    earningEvent.Ukprn,
+                    earningEvent.Learner.Uln,
+                    earning.Periods.ToList(),
+                    (TransactionType)earning.Type,
+                    apprenticeships,
+                    earningEvent.LearningAim,
+                    earningEvent.CollectionPeriod.AcademicYear);
+
+                if (result.ValidPeriods.Any())
                 {
-                    new DataLockFailure
-                    {
-                        DataLockError = dataLockErrorCode
-                    }
-                };
+                    validEarnings.Add(CreateOnProgrammeEarning(earning, result.ValidPeriods));
+                }
+
+                if (result.InValidPeriods.Any())
+                {
+                    invalidEarnings.Add(CreateOnProgrammeEarning(earning, result.InValidPeriods));
+                }
             }
+
+            return (validEarnings, invalidEarnings);
         }
     }
 }

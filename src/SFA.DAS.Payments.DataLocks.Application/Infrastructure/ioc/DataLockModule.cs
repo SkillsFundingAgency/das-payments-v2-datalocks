@@ -40,13 +40,13 @@ namespace SFA.DAS.Payments.DataLocks.Application.Infrastructure.ioc
             {
                 var configHelper = ctx.Resolve<IConfigurationHelper>();
                 var disableDatalocks = configHelper.GetSettingOrDefault("DisableDatalocks", false);
-                
+
                 // If datalocks are disabled (PV2-1887) then the only validator that we want
                 //  enabled is the Pause validator (DLOCK_12)
                 if (disableDatalocks)
                 {
                     return new CourseValidationProcessor(
-                        new List<ICourseValidator> {new ApprenticeshipPauseValidator()});
+                        new List<ICourseValidator> { new ApprenticeshipPauseValidator() });
                 }
 
                 // Otherwise all of the validators
@@ -60,11 +60,13 @@ namespace SFA.DAS.Payments.DataLocks.Application.Infrastructure.ioc
 
                 return new StartDateValidator(disableDatalocks);
             }).AsImplementedInterfaces().InstancePerLifetimeScope();
-            
+
             builder.RegisterType<CalculatePeriodStartAndEndDate>().AsImplementedInterfaces().InstancePerLifetimeScope();
             builder.RegisterType<DataLockStatusService>().AsImplementedInterfaces().InstancePerLifetimeScope();
 
             builder.RegisterType<FunctionalSkillEarningPeriodsValidationProcessor>().AsImplementedInterfaces().InstancePerLifetimeScope();
+            builder.RegisterType<GSLApprenticeshipEarningPeriodsValidationProcessor>().AsImplementedInterfaces().InstancePerLifetimeScope();
+            builder.RegisterType<ApprenticeshipPauseValidator>().AsSelf().InstancePerLifetimeScope();
 
             builder.RegisterType<BatchedDataCache<PriceEpisodeStatusChange>>().AsImplementedInterfaces().InstancePerLifetimeScope();
             builder.RegisterType<CachingEventProcessor<PriceEpisodeStatusChange>>().AsImplementedInterfaces().InstancePerLifetimeScope();
