@@ -16,7 +16,7 @@ using SFA.DAS.Payments.DataLocks.Domain.Services.Apprenticeships;
 using SFA.DAS.Payments.DataLocks.Messages.Events;
 using SFA.DAS.Payments.EarningEvents.Messages.Events;
 using SFA.DAS.Payments.Model.Core.Entities;
- 
+
 namespace SFA.DAS.Payments.DataLocks.DataLockService
 {
     [StatePersistence(StatePersistence.Volatile)]
@@ -29,7 +29,6 @@ namespace SFA.DAS.Payments.DataLocks.DataLockService
         private readonly IApprenticeshipUpdatedProcessor apprenticeshipUpdatedProcessor;
         private readonly ITelemetry telemetry;
         private readonly Func<IApprenticeshipRepository> apprenticeshipRepository;
-        private readonly IGSLTrainingProcessor gslTrainingProcessor;
 
         public DataLockService(
             ActorService actorService,
@@ -40,7 +39,6 @@ namespace SFA.DAS.Payments.DataLocks.DataLockService
             IActorDataCache<List<long>> providers,
             IDataLockProcessor dataLockProcessor,
             IApprenticeshipUpdatedProcessor apprenticeshipUpdatedProcessor,
-            IGSLTrainingProcessor gslTrainingProcessor,
             ITelemetry telemetry
             )
             : base(actorService, actorId)
@@ -51,7 +49,6 @@ namespace SFA.DAS.Payments.DataLocks.DataLockService
             this.providers = providers ?? throw new ArgumentNullException(nameof(providers));
             this.dataLockProcessor = dataLockProcessor;
             this.apprenticeshipUpdatedProcessor = apprenticeshipUpdatedProcessor ?? throw new ArgumentNullException(nameof(apprenticeshipUpdatedProcessor));
-            this.gslTrainingProcessor = gslTrainingProcessor ?? throw new ArgumentNullException(nameof(gslTrainingProcessor));
             this.telemetry = telemetry ?? throw new ArgumentNullException(nameof(telemetry));
         }
 
@@ -74,7 +71,9 @@ namespace SFA.DAS.Payments.DataLocks.DataLockService
             {
                 var stopwatch = Stopwatch.StartNew();
                 await Initialise().ConfigureAwait(false);
-                var dataLockEvents = await gslTrainingProcessor.Process(message, cancellationToken);
+
+                var dataLockEvents = await dataLockProcessor.GetPaymentEvents(message, cancellationToken).ConfigureAwait(false);
+
                 telemetry.TrackDuration("DataLockService.HandleGSLEarning", stopwatch, message);
                 telemetry.StopOperation(operation);
                 return dataLockEvents;

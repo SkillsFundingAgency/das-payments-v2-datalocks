@@ -566,6 +566,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             var learnerMatcherTestMock = new Mock<ILearnerMatcher>();
             var onProgValidationTestMock = new Mock<IOnProgrammeAndIncentiveEarningPeriodsValidationProcessor>();
             var functionalSkillsValidationTestMock = new Mock<IFunctionalSkillEarningPeriodsValidationProcessor>();
+            var gslApprenticeshipTestMock = new Mock<IGSLApprenticeshipEarningPeriodsValidationProcessor>();
 
             learnerMatcherTestMock
                 .Setup(x => x.MatchLearner(Ukprn, Uln))
@@ -604,9 +605,9 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 learnerMatcherTestMock.Object,
                 onProgValidationTestMock.Object,
                 functionalSkillsValidationTestMock.Object,
-                duplicateService);
+                duplicateService, gslApprenticeshipTestMock.Object);
 
-            
+
             var firstDataLockEvents = await dataLockProcessor.GetPaymentEvents(firstEarningEvent, default);
             var secondDataLockEvents = await dataLockProcessor.GetPaymentEvents(secondEarningEvent, default);
 
@@ -660,6 +661,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             var learnerMatcherTestMock = new Mock<ILearnerMatcher>();
             var onProgValidationTestMock = new Mock<IOnProgrammeAndIncentiveEarningPeriodsValidationProcessor>();
             var functionalSkillsValidationTestMock = new Mock<IFunctionalSkillEarningPeriodsValidationProcessor>();
+            var gslApprenticeshipTestMock = new Mock<IGSLApprenticeshipEarningPeriodsValidationProcessor>();
 
             learnerMatcherTestMock
                 .Setup(x => x.MatchLearner(Ukprn, Uln))
@@ -699,7 +701,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 learnerMatcherTestMock.Object,
                 onProgValidationTestMock.Object,
                 functionalSkillsValidationTestMock.Object,
-                duplicateService);
+                duplicateService, gslApprenticeshipTestMock.Object);
 
             // Act
             var firstDataLockEvents = await dataLockProcessor.GetPaymentEvents(firstEarningEvent, default);
