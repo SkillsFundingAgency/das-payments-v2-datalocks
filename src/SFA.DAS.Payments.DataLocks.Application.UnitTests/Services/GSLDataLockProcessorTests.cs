@@ -37,8 +37,11 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         private GSLApprenticeshipEarningsEvent earningEvent;
         private LearningAim aim;
         private List<ApprenticeshipModel> apprenticeships;
+
         private Mock<ILearnerMatcher> learnerMatcherMock;
-        private Mock<IOnProgrammeAndIncentiveEarningPeriodsValidationProcessor> validationMock;
+
+        private Mock<IGSLApprenticeshipEarningPeriodsValidationProcessor>
+            validationMock;
 
         [OneTimeSetUp]
         public void Initialise()
@@ -47,6 +50,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 cfg.AddProfile<DataLocksProfile>());
 
             configuration.AssertConfigurationIsValid();
+
             mapper = configuration.CreateMapper();
         }
 
@@ -72,6 +76,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             earningEvent = CreateTestEarningEvent(aim);
 
             learnerMatcherMock = mocker.Mock<ILearnerMatcher>();
+
             learnerMatcherMock
                 .Setup(x => x.MatchLearner(Ukprn, Uln))
                 .ReturnsAsync(new LearnerMatchResult
@@ -79,8 +84,8 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                     Apprenticeships = apprenticeships
                 });
 
-            validationMock =
-                mocker.Mock<IOnProgrammeAndIncentiveEarningPeriodsValidationProcessor>();
+            validationMock = mocker.Mock<
+                IGSLApprenticeshipEarningPeriodsValidationProcessor>();
 
             mocker.Mock<IDuplicateEarningEventService>()
                 .Setup(x => x.IsDuplicate(
@@ -92,6 +97,7 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
         [Test]
         public async Task ValidGslEarningsAreReturnedAsPayable()
         {
+            // Arrange
             var validPeriod = earningEvent.OnProgrammeEarnings
                 .Single()
                 .Periods
@@ -103,10 +109,12 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
 
             var processor = mocker.Create<DataLockProcessor>();
 
+            // Act
             var events = await processor.GetPaymentEvents(
                 earningEvent,
                 CancellationToken.None);
 
+            // Assert
             events.Should().ContainSingle();
 
             var payableEvent = events
@@ -126,11 +134,14 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             payableEvent.ExternalEarningsId
                 .Should()
                 .Be(earningEvent.ExternalEarningsId);
+
+            VerifyGslValidationWasCalled();
         }
 
         [Test]
         public async Task GslEarningsReportedWithDlock12AreReturnedAsNonPayable()
         {
+            // Arrange
             var pausedPeriod = earningEvent.OnProgrammeEarnings
                 .Single()
                 .Periods
@@ -150,10 +161,12 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
 
             var processor = mocker.Create<DataLockProcessor>();
 
+            // Act
             var events = await processor.GetPaymentEvents(
                 earningEvent,
                 CancellationToken.None);
 
+            // Assert
             events.Should().ContainSingle();
 
             var nonPayableEvent = events
@@ -177,6 +190,8 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             nonPayableEvent.ExternalEarningsId
                 .Should()
                 .Be(earningEvent.ExternalEarningsId);
+
+            VerifyGslValidationWasCalled();
         }
 
         private void SetupValidationResult(
@@ -187,13 +202,25 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 .Setup(x => x.ValidatePeriods(
                     Ukprn,
                     Uln,
-                    It.IsAny<List<PriceEpisode>>(),
                     It.IsAny<List<EarningPeriod>>(),
                     It.IsAny<TransactionType>(),
                     It.IsAny<List<ApprenticeshipModel>>(),
                     earningEvent.LearningAim,
                     AcademicYear))
-                .Returns(() => (validPeriods, invalidPeriods));
+                .Returns((validPeriods, invalidPeriods));
+        }
+
+        private void VerifyGslValidationWasCalled()
+        {
+            validationMock.Verify(x => x.ValidatePeriods(
+                    Ukprn,
+                    Uln,
+                    It.IsAny<List<EarningPeriod>>(),
+                    It.IsAny<TransactionType>(),
+                    It.IsAny<List<ApprenticeshipModel>>(),
+                    earningEvent.LearningAim,
+                    AcademicYear),
+                Times.Once);
         }
 
         private static GSLApprenticeshipEarningsEvent CreateTestEarningEvent(
@@ -210,25 +237,48 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             {
                 EventId = Guid.NewGuid(),
                 ExternalEarningsId = Guid.NewGuid(),
+
                 Ukprn = Ukprn,
-                Learner = new Learner { Uln = Uln },
+
+                FundingPlatformType =
+                    FundingPlatformType.DigitalApprenticeshipService,
+
+                Learner = new Learner
+                {
+                    Uln = Uln
+                },
+
                 CollectionYear = AcademicYear,
+
+                CollectionPeriod = new CollectionPeriod
+                {
+                    AcademicYear = AcademicYear,
+                    Period = 1
+                },
+
                 LearningAim = learningAim,
+
                 PriceEpisodes = new List<PriceEpisode>
                 {
                     new PriceEpisode
                     {
                         Identifier = "pe-1",
-                        EffectiveTotalNegotiatedPriceStartDate = DateTime.UtcNow
+                        EffectiveTotalNegotiatedPriceStartDate =
+                            DateTime.UtcNow
                     }
                 },
+
                 OnProgrammeEarnings = new List<OnProgrammeEarning>
                 {
                     new OnProgrammeEarning
                     {
-                        Periods = new List<EarningPeriod> { period }.AsReadOnly()
+                        Periods = new List<EarningPeriod>
+                        {
+                            period
+                        }.AsReadOnly()
                     }
                 },
+
                 IncentiveEarnings = new List<IncentiveEarning>()
             };
         }
