@@ -65,9 +65,14 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
 
             if (onProgrammeEarning.validOnProgEarnings.Any())
             {
+                var payableIncentiveEarnings = await hiringPaymentProcessor
+                    .FilterIneligibleFirstHiringPaymentEarnings(incentiveEarnings.validIncentiveEarnings)
+                    .ConfigureAwait(false);
+
                 var payableEarningEvent = mapper.Map<PayableEarningEvent>(earningEvent);
                 payableEarningEvent.OnProgrammeEarnings = onProgrammeEarning.validOnProgEarnings;
-                payableEarningEvent.IncentiveEarnings = incentiveEarnings.validIncentiveEarnings;
+                payableEarningEvent.IncentiveEarnings = payableIncentiveEarnings;
+                
                 dataLockEvents.Add(payableEarningEvent);
             }
 

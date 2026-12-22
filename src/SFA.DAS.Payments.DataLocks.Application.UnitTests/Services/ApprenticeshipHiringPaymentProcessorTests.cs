@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using AutoMapper;
 using FluentAssertions;
@@ -12,7 +14,9 @@ using SFA.DAS.Payments.DataLocks.Application.Infrastructure.Messaging;
 using SFA.DAS.Payments.DataLocks.Application.Services;
 using SFA.DAS.Payments.DataLocks.Domain.Services.Apprenticeships;
 using SFA.DAS.Payments.DataLocks.Messages.Events;
+using SFA.DAS.Payments.Model.Core;
 using SFA.DAS.Payments.Model.Core.Entities;
+using SFA.DAS.Payments.Model.Core.Incentives;
 
 namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
 {
@@ -133,7 +137,9 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             pendingModel.PreEmploymentStatus.Should().Be((byte)EmploymentValidationStatus.Pending);
             pendingModel.PreEmploymentCorrelationId.Should().NotBeEmpty();
             pendingModel.FirstHiringGrantStatus.Should().Be((byte)EmploymentValidationStatus.NotChecked);
+            pendingModel.FirstHiringGrantCorrelationId.Should().Be(pendingModel.PreEmploymentCorrelationId);
             pendingModel.SecondHiringGrantStatus.Should().Be((byte)EmploymentValidationStatus.NotChecked);
+            pendingModel.SecondHiringGrantCorrelationId.Should().Be(pendingModel.PreEmploymentCorrelationId);
 
             employmentVerificationRequestService.Verify(
                 sender => sender.Publish(It.Is<VerifyNotEmployed>(message =>
@@ -185,6 +191,122 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             employmentVerificationService.Verify(
                 service => service.SetPreEmploymentStatus(correlationId, 123, expectedStatus),
                 Times.Once);
+        }
+
+        // TODO: verify if this has been implemented in another branch
+        [TestCase(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.Employed, true)]
+        [TestCase(EmploymentValidationStatus.Employed, EmploymentValidationStatus.Employed, false)]
+        [TestCase(EmploymentValidationStatus.Pending, EmploymentValidationStatus.Employed, false)]
+        [TestCase(EmploymentValidationStatus.NotChecked, EmploymentValidationStatus.Employed, false)]
+        [TestCase(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.NotEmployed, false)]
+        [TestCase(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.Pending, false)]
+        [TestCase(EmploymentValidationStatus.NotEmployed, EmploymentValidationStatus.NotChecked, false)]
+        public async Task FilterIneligibleFirstHiringPaymentEarnings_OnlyIncludesEarningsWhenBothChecksPass(
+            EmploymentValidationStatus preEmploymentStatus,
+            EmploymentValidationStatus firstHiringGrantStatus,
+            bool expectedPayable)
+        {
+            const long apprenticeshipId = 123;
+            employmentVerificationService
+                .Setup(service => service.GetByApprenticeshipId(apprenticeshipId))
+                .ReturnsAsync(new ApprenticeshipEmploymentVerificationModel
+                {
+                    ApprenticeshipId = apprenticeshipId,
+                    PreEmploymentStatus = (byte)preEmploymentStatus,
+                    FirstHiringGrantStatus = (byte)firstHiringGrantStatus
+                });
+
+            var hiringPayment = CreateIncentiveEarning(
+                IncentiveEarningType.FirstEmployerHiringPayment,
+                new EarningPeriod { ApprenticeshipId = apprenticeshipId, Amount = 100m });
+
+            var result = await CreateSut().FilterIneligibleFirstHiringPaymentEarnings(new List<IncentiveEarning> { hiringPayment });
+
+            result.Any(x => x.Type == IncentiveEarningType.FirstEmployerHiringPayment).Should().Be(expectedPayable);
+        }
+
+        // TODO: verify if this has been implemented in another branch
+        [Test]
+        public async Task FilterIneligibleFirstHiringPaymentEarnings_WithMissingRecordOrApprenticeshipId_ExcludesHiringPeriod()
+        {
+            const long apprenticeshipId = 123;
+            var withoutRecord = CreateIncentiveEarning(
+                IncentiveEarningType.FirstEmployerHiringPayment,
+                new EarningPeriod { ApprenticeshipId = apprenticeshipId, Amount = 100m });
+            var withoutApprenticeshipId = CreateIncentiveEarning(
+                IncentiveEarningType.FirstEmployerHiringPayment,
+                new EarningPeriod { ApprenticeshipId = null, Amount = 100m });
+            employmentVerificationService
+                .Setup(service => service.GetByApprenticeshipId(apprenticeshipId))
+                .ReturnsAsync((ApprenticeshipEmploymentVerificationModel)null);
+
+            var result = await CreateSut().FilterIneligibleFirstHiringPaymentEarnings(
+                new List<IncentiveEarning> { withoutRecord, withoutApprenticeshipId });
+
+            result.Should().BeEmpty();
+        }
+
+        // TODO: verify if this has been implemented in another branch
+        [Test]
+        public async Task FilterIneligibleFirstHiringPaymentEarnings_FiltersPeriodsIndependentlyAndPreservesOtherEarnings()
+        {
+            const long eligibleApprenticeshipId = 123;
+            const long ineligibleApprenticeshipId = 456;
+            var eligiblePeriod = new EarningPeriod { ApprenticeshipId = eligibleApprenticeshipId, Amount = 100m };
+            var ineligiblePeriod = new EarningPeriod { ApprenticeshipId = ineligibleApprenticeshipId, Amount = 200m };
+            var hiringPayment = CreateIncentiveEarning(
+                IncentiveEarningType.FirstEmployerHiringPayment,
+                eligiblePeriod,
+                ineligiblePeriod);
+            var otherIncentive = CreateIncentiveEarning(
+                IncentiveEarningType.First16To18EmployerIncentive,
+                new EarningPeriod { ApprenticeshipId = ineligibleApprenticeshipId, Amount = 300m });
+
+            employmentVerificationService
+                .Setup(service => service.GetByApprenticeshipId(eligibleApprenticeshipId))
+                .ReturnsAsync(new ApprenticeshipEmploymentVerificationModel
+                {
+                    ApprenticeshipId = eligibleApprenticeshipId,
+                    PreEmploymentStatus = (byte)EmploymentValidationStatus.NotEmployed,
+                    FirstHiringGrantStatus = (byte)EmploymentValidationStatus.Employed
+                });
+            employmentVerificationService
+                .Setup(service => service.GetByApprenticeshipId(ineligibleApprenticeshipId))
+                .ReturnsAsync(new ApprenticeshipEmploymentVerificationModel
+                {
+                    ApprenticeshipId = ineligibleApprenticeshipId,
+                    PreEmploymentStatus = (byte)EmploymentValidationStatus.NotEmployed,
+                    FirstHiringGrantStatus = (byte)EmploymentValidationStatus.Pending
+                });
+
+            var result = await CreateSut().FilterIneligibleFirstHiringPaymentEarnings(new List<IncentiveEarning>
+            {
+                hiringPayment,
+                otherIncentive
+            });
+
+            result.Should().HaveCount(2);
+            result.Single(x => x.Type == IncentiveEarningType.FirstEmployerHiringPayment)
+                .Periods.Should().ContainSingle().Which.Should().BeSameAs(eligiblePeriod);
+            result.Single(x => x.Type == IncentiveEarningType.First16To18EmployerIncentive)
+                .Should().BeSameAs(otherIncentive);
+            hiringPayment.Periods.Should().HaveCount(2);
+            employmentVerificationService.Verify(service => service.GetByApprenticeshipId(eligibleApprenticeshipId), Times.Once);
+            employmentVerificationService.Verify(service => service.GetByApprenticeshipId(ineligibleApprenticeshipId), Times.Once);
+        }
+
+        // TODO: verify if this has been implemented in another branch
+        [Test]
+        public async Task FilterIneligibleFirstHiringPaymentEarnings_WithoutHiringPayment_DoesNotReadVerificationRecords()
+        {
+            var otherIncentive = CreateIncentiveEarning(
+                IncentiveEarningType.First16To18EmployerIncentive,
+                new EarningPeriod { ApprenticeshipId = 123, Amount = 100m });
+
+            var result = await CreateSut().FilterIneligibleFirstHiringPaymentEarnings(new List<IncentiveEarning> { otherIncentive });
+
+            result.Should().ContainSingle().Which.Should().BeSameAs(otherIncentive);
+            employmentVerificationService.Verify(service => service.GetByApprenticeshipId(It.IsAny<long>()), Times.Never);
         }
 
         [Test]
@@ -471,6 +593,15 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
                 logger.Object,
                 employmentVerificationRequestService.Object,
                 employmentVerificationService.Object);
+        }
+
+        private static IncentiveEarning CreateIncentiveEarning(IncentiveEarningType type, params EarningPeriod[] periods)
+        {
+            return new IncentiveEarning
+            {
+                Type = type,
+                Periods = periods.ToList().AsReadOnly()
+            };
         }
 
         private void SetupMappedModel(bool isLevyPayer)

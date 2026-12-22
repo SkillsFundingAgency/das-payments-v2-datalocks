@@ -49,11 +49,14 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
             var apprenticeship = await Apprenticeship.SingleAsync(x => x.Id == apprenticeshipId);
 
             apprenticeship.ApprenticeshipEmployerType = employerType;
-            apprenticeship.IsLevyPayer = employerType == ApprenticeshipEmployerType.Levy;
+            // Mirrors the approval mapping in DataLocksProfile; a false value fails DLOCK_11 for non-levy employers.
+            apprenticeship.IsLevyPayer = true;
             apprenticeship.Uln = uln;
             apprenticeship.EstimatedStartDate = startDate.Date;
             apprenticeship.StandardCode = standardCode;
             apprenticeship.ProgrammeType = programmeType;
+            apprenticeship.FrameworkCode = 0;
+            apprenticeship.PathwayCode = 0;
 
             await ApprenticeshipPriceEpisode.AddAsync(new ApprenticeshipPriceEpisodeModel
             {
@@ -80,14 +83,22 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.Data
         public async Task AddApprenticeshipEmploymentVerificationAsync(
             long apprenticeshipId,
             Guid correlationId,
-            EmploymentValidationStatus status)
+            EmploymentValidationStatus status,
+            EmploymentValidationStatus firstHiringGrantStatus = EmploymentValidationStatus.NotChecked)
         {
+            var now = DateTime.UtcNow;
             await ApprenticeshipEmploymentVerification.AddAsync(
                 new ApprenticeshipEmploymentVerificationModel
                 {
                     ApprenticeshipId = apprenticeshipId,
                     PreEmploymentCorrelationId = correlationId,
-                    PreEmploymentStatus = (byte)status
+                    PreEmploymentStatus = (byte)status,
+                    FirstHiringGrantCorrelationId = correlationId,
+                    FirstHiringGrantStatus = (byte)firstHiringGrantStatus,
+                    SecondHiringGrantCorrelationId = correlationId,
+                    SecondHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked,
+                    CreationDate = now,
+                    UpdateDate = now
                 });
 
             await SaveChangesAsync();

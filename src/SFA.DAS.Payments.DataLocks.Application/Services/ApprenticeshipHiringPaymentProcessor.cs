@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using UUIDNext;
@@ -9,14 +11,18 @@ using SFA.DAS.EmploymentVerificationService.Messages.Learner.Events;
 using SFA.DAS.Payments.Application.Infrastructure.Logging;
 using SFA.DAS.Payments.DataLocks.Application.Infrastructure.Messaging;
 using SFA.DAS.Payments.DataLocks.Domain.Services.Apprenticeships;
+using SFA.DAS.Payments.Model.Core;
 using SFA.DAS.Payments.Model.Core.Entities;
+using SFA.DAS.Payments.Model.Core.Incentives;
 
 namespace SFA.DAS.Payments.DataLocks.Application.Services
 {
+    //Looking at the other processors the interface style is done like this, not sure if we need to fix that int he future
     public interface IApprenticeshipHiringPaymentProcessor
     {
         Task Process(ApprenticeshipCreatedEvent createdEvent);
         Task ProcessCompleted(VerifyNotEmployedCompleted completedMessage);
+        Task<List<IncentiveEarning>> FilterIneligibleFirstHiringPaymentEarnings(List<IncentiveEarning> incentiveEarnings);
         Task RequestPreEmploymentCheckFromEarning(long apprenticeshipId, long uln, long accountId, DateTime learningStartDate, ApprenticeshipEmployerType employerType, int? ageAtStartOfLearning);
     }
 
@@ -190,9 +196,9 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                 PreEmploymentStatus = (byte)EmploymentValidationStatus.Pending,
                 PreEmploymentCorrelationId = correlationId,
                 FirstHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked,
-                FirstHiringGrantCorrelationId = null,
+                FirstHiringGrantCorrelationId = correlationId,
                 SecondHiringGrantStatus = (byte)EmploymentValidationStatus.NotChecked,
-                SecondHiringGrantCorrelationId = null,
+                SecondHiringGrantCorrelationId = correlationId,
                 CreationDate = DateTime.UtcNow,
                 UpdateDate = DateTime.UtcNow
             };
@@ -246,6 +252,75 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
                 logger.LogError($"Error processing VerifyNotEmployedCompleted for Apprenticeship id: {completedMessage?.ApprenticeshipId}. Error: {ex.Message}", ex);
                 throw;
             }
+        }
+
+        public async Task<List<IncentiveEarning>> FilterIneligibleFirstHiringPaymentEarnings(List<IncentiveEarning> incentiveEarnings)
+        {
+            //TODO: Check if it would be better to use logger, but given incentive earnings at worst is empty null indicates an issue worth alarm
+            if (incentiveEarnings == null)
+            {
+                throw new ArgumentNullException(nameof(incentiveEarnings));
+            }
+
+            var filteredIncentiveEarnings = new List<IncentiveEarning>();
+            var apprenticeshipEligibilityDict = new Dictionary<long, bool>();
+
+            foreach (var incentiveEarning in incentiveEarnings)
+            {
+                if (incentiveEarning.Type != IncentiveEarningType.FirstEmployerHiringPayment)
+                {
+                    filteredIncentiveEarnings.Add(incentiveEarning);
+                    continue;
+                }
+
+                if (incentiveEarning.Periods == null)
+                {
+                    continue;
+                }
+
+                var eligibleFirstHiringPaymentPeriods = new List<EarningPeriod>();
+                foreach (var period in incentiveEarning.Periods)
+                {
+                    if (!period.ApprenticeshipId.HasValue) //even necessary? as all should have a value
+                    {
+                        continue;
+                    }
+
+                    var apprenticeshipId = period.ApprenticeshipId.Value;
+                    //TODO: Rename
+                    //TODO: Do we want a cache/dictionary system to make it easier to process periods with the same apprenticeshipid?
+                    if (!apprenticeshipEligibilityDict.TryGetValue(apprenticeshipId, out var eligible))
+                    {
+                        var verification = await employmentVerificationService
+                            .GetByApprenticeshipId(apprenticeshipId)
+                            .ConfigureAwait(false);
+
+                        //should verification be throwing null log something?
+
+                        eligible = verification != null
+                            && (EmploymentValidationStatus)verification.PreEmploymentStatus == EmploymentValidationStatus.NotEmployed
+                            && (EmploymentValidationStatus)verification.FirstHiringGrantStatus == EmploymentValidationStatus.Employed;
+                        apprenticeshipEligibilityDict.Add(apprenticeshipId, eligible);
+                    }
+
+                    if (eligible)
+                    {
+                        eligibleFirstHiringPaymentPeriods.Add(period);
+                    }
+                }
+
+                if (eligibleFirstHiringPaymentPeriods.Any())
+                {
+                    filteredIncentiveEarnings.Add(new IncentiveEarning
+                    {
+                        CensusDate = incentiveEarning.CensusDate,
+                        Type = incentiveEarning.Type,
+                        Periods = eligibleFirstHiringPaymentPeriods.AsReadOnly()
+                    });
+                }
+            }
+
+            return filteredIncentiveEarnings;
         }
     }
 }

@@ -1,6 +1,8 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Reqnroll;
 using SFA.DAS.EmploymentVerificationService.Messages.Learner.Commands;
+using SFA.DAS.Payments.DataLocks.Messages.Events;
+using SFA.DAS.Payments.DataLocks.Tests.Specs.Handlers;
 using SFA.DAS.Payments.Messages.Common;
 
 namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
@@ -12,7 +14,8 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         public static IEndpointInstance PaymentsEndpoint { get; private set; }
         public static IConfiguration Config { get; private set; }
 
-        private const string TestEndpointName = "sfa-das-evs-verify-not-employed";
+        private const string DasTestEndpointName = "sfa-das-evs-verify-not-employed";
+        private const string PaymentsTestEndpointName = "sfa-das-datalocks-specs-payable-earnings";
 
         [BeforeTestRun]
         public static async Task SetUpMessaging()
@@ -24,14 +27,17 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
 
             System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
 
-            DASEndpoint = await CreateEndpoint("DASServiceBusConnectionString");
+            DASEndpoint = await CreateEndpoint("DASServiceBusConnectionString", DasTestEndpointName,
+                typeof(VerifyNotEmployed), typeof(PayableEarningEventHandler));
             if (!string.IsNullOrWhiteSpace(Config.GetConnectionString("ServiceBusConnectionString")))
             {
-                PaymentsEndpoint = await CreateEndpoint("ServiceBusConnectionString", sendOnly: true);
+                PaymentsEndpoint = await CreateEndpoint("ServiceBusConnectionString", PaymentsTestEndpointName,
+                    typeof(PayableEarningEvent), typeof(VerifyNotEmployedHandler));
             }
         }
 
-        public static async Task<IEndpointInstance> CreateEndpoint(string connectionName, bool sendOnly = false)
+        private static async Task<IEndpointInstance> CreateEndpoint(
+            string connectionName, string endpointName, Type receivedEvent, Type excludedHandler)
         {
             var connectionString = Config.GetConnectionString(connectionName);
             if (string.IsNullOrWhiteSpace(connectionString))
@@ -40,18 +46,14 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
                     $"Connection string '{connectionName}' is missing from configuration.");
             }
 
-            var endpointConfig = new EndpointConfiguration(TestEndpointName);
+            var endpointConfig = new EndpointConfiguration(endpointName);
+            endpointConfig.AssemblyScanner().ExcludeTypes(excludedHandler);
 
             var conventions = endpointConfig.Conventions();
             conventions.DefiningMessagesAs(type => type.IsMessage());
-            conventions.DefiningEventsAs(type => type == typeof(VerifyNotEmployed));
+            conventions.DefiningEventsAs(type => type == receivedEvent);
 
             endpointConfig.UseSerialization<NewtonsoftJsonSerializer>();
-
-            if (sendOnly)
-            {
-                endpointConfig.SendOnly();
-            }
 
             Console.WriteLine($"Using connection string configuration: {connectionName}");
 

@@ -18,11 +18,16 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
     {
         private readonly IMapper mapper;
         private readonly IPaymentLogger logger;
+        private readonly IApprenticeshipHiringPaymentProcessor hiringPaymentProcessor;
 
-        public GSLTrainingProcessor(IMapper mapper, IPaymentLogger logger)
+        public GSLTrainingProcessor(
+            IMapper mapper,
+            IPaymentLogger logger,
+            IApprenticeshipHiringPaymentProcessor hiringPaymentProcessor)
         {
             this.mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
             this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            this.hiringPaymentProcessor = hiringPaymentProcessor ?? throw new ArgumentNullException(nameof(hiringPaymentProcessor));
         }
 
         //TODO: There is no base type for the GSL earning events, need to create one and refactor the code to use it. For now, this is a placeholder for the GSL earning event processing.
@@ -31,6 +36,13 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
             var dataLockEvents = new List<DataLockEvent>();
 
             var dataLockEvent = mapper.Map<PayableEarningEvent>(earningEvent);
+            if (dataLockEvent.IncentiveEarnings != null)
+            {
+                dataLockEvent.IncentiveEarnings = await hiringPaymentProcessor
+                    .FilterIneligibleFirstHiringPaymentEarnings(dataLockEvent.IncentiveEarnings)
+                    .ConfigureAwait(false);
+            }
+
             dataLockEvents.Add(dataLockEvent);
             return dataLockEvents;
         }

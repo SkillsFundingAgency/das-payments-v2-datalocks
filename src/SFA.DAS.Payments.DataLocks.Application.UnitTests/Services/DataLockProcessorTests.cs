@@ -14,9 +14,11 @@ using NUnit.Framework;
 using SFA.DAS.Payments.Application.Infrastructure.Logging;
 using SFA.DAS.Payments.Application.Messaging;
 using SFA.DAS.Payments.Application.Repositories;
+using SFA.DAS.Payments.DataLocks.Application.Infrastructure.Messaging;
 using SFA.DAS.Payments.DataLocks.Application.Mapping;
 using SFA.DAS.Payments.DataLocks.Application.Services;
 using SFA.DAS.Payments.DataLocks.Domain.Models;
+using SFA.DAS.Payments.DataLocks.Domain.Services.Apprenticeships;
 using SFA.DAS.Payments.DataLocks.Domain.Services.CourseValidation;
 using SFA.DAS.Payments.DataLocks.Domain.Services.LearnerMatching;
 using SFA.DAS.Payments.DataLocks.Messages.Events;
@@ -63,6 +65,9 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             mocker.Mock<IDuplicateEarningEventService>()
                 .Setup(x => x.IsDuplicate(It.IsAny<IPaymentsEvent>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(false);
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>()
+                .Setup(x => x.FilterIneligibleFirstHiringPaymentEarnings(It.IsAny<List<IncentiveEarning>>()))
+                .Returns((List<IncentiveEarning> incentives) => Task.FromResult(incentives));
         }
 
         private AutoMock mocker;
@@ -119,6 +124,75 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             payableEarning.IncentiveEarnings.First().Periods.Count.Should().Be(1);
             learnerMatcherMock.Verify();
             onProgValidationMock.Verify();
+        }
+
+        [TestCase(EmploymentValidationStatus.Employed, true)]
+        [TestCase(EmploymentValidationStatus.Pending, false)]
+        public async Task FirstHiringPaymentInAct1PayableEventDependsOnEmploymentStatus(
+            EmploymentValidationStatus instalmentStatus, bool includeHiringPayment)
+        {
+            // Arrange
+            var apprenticeshipId = 1;
+            var hiringPayment = new IncentiveEarning
+            {
+                Type = IncentiveEarningType.FirstEmployerHiringPayment,
+                Periods = new ReadOnlyCollection<EarningPeriod>(new List<EarningPeriod>
+                {
+                    new EarningPeriod { ApprenticeshipId = apprenticeshipId, Amount = 100m, Period = 1, PriceEpisodeIdentifier = "pe-1" }
+                })
+            };
+            var otherIncentivePayment = new IncentiveEarning
+            {
+                Type = IncentiveEarningType.First16To18EmployerIncentive,
+                Periods = new ReadOnlyCollection<EarningPeriod>(new List<EarningPeriod>
+                {
+                    new EarningPeriod { ApprenticeshipId = apprenticeshipId, Amount = 50m, Period = 1, PriceEpisodeIdentifier = "pe-1" }
+                })
+            };
+            earningEvent.IncentiveEarnings = new List<IncentiveEarning> { hiringPayment, otherIncentivePayment };
+
+            learnerMatcherMock
+                .Setup(x => x.MatchLearner(Ukprn, Uln))
+                .ReturnsAsync(() => new LearnerMatchResult
+                {
+                    DataLockErrorCode = null,
+                    Apprenticeships = apprenticeships
+                });
+            onProgValidationMock
+                .Setup(x => x.ValidatePeriods(
+                    It.IsAny<long>(),
+                    It.IsAny<long>(),
+                    It.IsAny<List<PriceEpisode>>(),
+                    It.IsAny<List<EarningPeriod>>(),
+                    It.IsAny<TransactionType>(),
+                    It.IsAny<List<ApprenticeshipModel>>(),
+                    It.IsAny<LearningAim>(),
+                    It.IsAny<int>()))
+                .Returns((long ukprn, long uln, List<PriceEpisode> priceEpisodes, List<EarningPeriod> periods,
+                    TransactionType transactionType, List<ApprenticeshipModel> matchedApprenticeships,
+                    LearningAim learningAim, int year) => (periods, new List<EarningPeriod>()));
+
+            var verificationService = new Mock<IApprenticeshipEmploymentVerificationService>();
+            verificationService.Setup(x => x.GetByApprenticeshipId(apprenticeshipId))
+                .ReturnsAsync(new ApprenticeshipEmploymentVerificationModel
+                {
+                    ApprenticeshipId = apprenticeshipId,
+                    PreEmploymentStatus = (byte)EmploymentValidationStatus.NotEmployed,
+                    FirstHiringGrantStatus = (byte)instalmentStatus
+                });
+            var hiringPaymentProcessor = new ApprenticeshipHiringPaymentProcessor(
+                Mock.Of<IPaymentLogger>(), Mock.Of<IEmploymentVerificationMessageSender>(), verificationService.Object);
+            var processor = new DataLockProcessor(mapper, learnerMatcherMock.Object, onProgValidationMock.Object,
+                functionalSkillsValidationMock.Object, mocker.Mock<IDuplicateEarningEventService>().Object, hiringPaymentProcessor);
+            var expectedIncentivePayments = includeHiringPayment ? new[] { hiringPayment, otherIncentivePayment } : new[] { otherIncentivePayment };
+
+            // Act
+            var events = await processor.GetPaymentEvents(earningEvent, default);
+
+            // Assert
+            var payableEvent = events.OfType<PayableEarningEvent>().Should().ContainSingle().Subject;
+            payableEvent.OnProgrammeEarnings.Should().BeEquivalentTo(earningEvent.OnProgrammeEarnings);
+            payableEvent.IncentiveEarnings.Should().BeEquivalentTo(expectedIncentivePayments);
         }
 
         [Test]

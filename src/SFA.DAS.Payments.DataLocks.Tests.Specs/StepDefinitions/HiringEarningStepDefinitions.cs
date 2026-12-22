@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using SFA.DAS.CommitmentsV2.Messages.Events;
+using SFA.DAS.Payments.DataLocks.Messages.Events;
 using SFA.DAS.Payments.DataLocks.Tests.Specs.Handlers;
 using SFA.DAS.Payments.EarningEvents.Messages.Events;
 using SFA.DAS.Payments.Model.Core;
@@ -38,6 +39,8 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         private readonly ScenarioContext scenarioContext;
         private readonly MessagingContext messagingContext;
         private readonly TestSession testSession;
+        private Guid? expectedEarningEventId;
+        private Task<PayableEarningEvent>? payableEarning;
 
         public HiringEarningStepDefinitions(
             ScenarioContext scenarioContext,
@@ -52,6 +55,11 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
         [AfterScenario("hiring_earning", Order = 1)]
         public async Task ClearApprenticeshipPriceEpisodes()
         {
+            if (expectedEarningEventId is Guid eventId)
+            {
+                PayableEarningEventHandler.Forget(eventId);
+            }
+
             if (!scenarioContext.ContainsKey(ApprenticeshipCreatedEventKey))
             {
                 return;
@@ -61,7 +69,7 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
                 .ClearApprenticeshipPriceEpisodesAsync(GetCreatedEvent().ApprenticeshipId);
         }
 
-        [BeforeScenario("hiring_earning")]
+        [BeforeScenario("hiring_earning", Order = 1)]
         public async Task CreateApprovedApprenticeship()
         {
             var apprenticeship = CommonStepDefinitions.CreateApprovedApprenticeship(testSession);
@@ -105,6 +113,16 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
                 expectedStatus);
         }
 
+        [Given("the recorded employment statuses are {string} for pre-employment and {string} for the first instalment")]
+        public async Task GivenTheRecordedEmploymentStatuses(string preEmployment, string firstInstalment)
+        {
+            await testSession.DataContext.AddApprenticeshipEmploymentVerificationAsync(
+                GetCreatedEvent().ApprenticeshipId,
+                Guid.NewGuid(),
+                Enum.Parse<EmploymentValidationStatus>(preEmployment.Replace(" ", "")),
+                Enum.Parse<EmploymentValidationStatus>(firstInstalment.Replace(" ", "")));
+        }
+
         [When("the payments service receives the Earning Events earning containing a {word} hiring payment")]
         public async Task WhenThePaymentsServiceReceivesAnEarningContainingAHiringPayment(string ordinal)
         {
@@ -130,7 +148,43 @@ namespace SFA.DAS.Payments.DataLocks.Tests.Specs.StepDefinitions
                     ? ApprenticeshipEmployerType.Levy
                     : ApprenticeshipEmployerType.NonLevy);
 
-            await messagingContext.SendToPayments(CreateEarningEvent(apprenticeship, hiringType));
+            var earningEvent = CreateEarningEvent(apprenticeship, hiringType);
+            expectedEarningEventId = earningEvent.EventId;
+            payableEarning = PayableEarningEventHandler.Expect(earningEvent.EventId);
+
+            await messagingContext.SendToPayments(earningEvent);
+        }
+
+        [Then(@"^a payable earnings event is published (with|without) the first hiring payment$")]
+        public async Task ThenAPayableEarningIsPublished(string inclusion)
+        {
+            var expected = payableEarning ?? throw new InvalidOperationException("No earnings event was registered for observation.");
+            await testSession.WaitForIt(() => expected.IsCompleted,
+                $"No payable earnings event was received for source event {expectedEarningEventId}.");
+            var message = await expected;
+
+            var apprenticeshipId = GetCreatedEvent().ApprenticeshipId;
+            var learningPeriod = message.OnProgrammeEarnings
+                .Where(earning => earning.Type == OnProgrammeEarningType.Learning)
+                .SelectMany(earning => earning.Periods)
+                .Should().ContainSingle().Which;
+            learningPeriod.Amount.Should().Be(OnProgrammeAmount);
+            learningPeriod.Period.Should().Be(CollectionPeriod);
+            learningPeriod.ApprenticeshipId.Should().Be(apprenticeshipId);
+
+            var hiringEarnings = message.IncentiveEarnings
+                .Where(earning => earning.Type == IncentiveEarningType.FirstEmployerHiringPayment);
+            if (inclusion == "with")
+            {
+                var hiringPeriod = hiringEarnings.Should().ContainSingle().Which.Periods.Should().ContainSingle().Which;
+                hiringPeriod.Amount.Should().Be(HiringAmount);
+                hiringPeriod.Period.Should().Be(CollectionPeriod);
+                hiringPeriod.ApprenticeshipId.Should().Be(apprenticeshipId);
+            }
+            else
+            {
+                hiringEarnings.Should().BeEmpty();
+            }
         }
 
         [Then("the payments service does not request a pre-employment check")]
