@@ -81,6 +81,54 @@ namespace SFA.DAS.Payments.DataLocks.Application.Repositories
             return true;
         }
 
+        public async Task<ApprenticeshipEmploymentVerificationModel> GetByInstalmentCorrelationId(Guid correlationId)
+        {
+            return await dataContext.ApprenticeshipEmploymentVerification
+                .FirstOrDefaultAsync(x =>
+                    x.FirstHiringGrantCorrelationId == correlationId ||
+                    x.SecondHiringGrantCorrelationId == correlationId)
+                .ConfigureAwait(false);
+        }
+
+        public async Task<bool> ResetInstalment(long apprenticeshipId, Guid correlationId, EmploymentInstalment instalment)
+        {
+            var record = await dataContext.ApprenticeshipEmploymentVerification
+                .FirstOrDefaultAsync(x => x.ApprenticeshipId == apprenticeshipId)
+                .ConfigureAwait(false);
+
+            if (record == null || record.GetInstalmentStatus(instalment) != (byte)EmploymentValidationStatus.NotChecked)
+            {
+                return false;
+            }
+
+            record.SetInstalmentStatus(instalment, (byte)EmploymentValidationStatus.Pending);
+            record.SetInstalmentCorrelationId(instalment, correlationId);
+            record.UpdateDate = DateTime.UtcNow;
+
+            await dataContext.SaveChangesAsync().ConfigureAwait(false);
+
+            return true;
+        }
+
+        public async Task<bool> SetInstalmentStatus(Guid correlationId, long apprenticeshipId, EmploymentInstalment instalment, EmploymentValidationStatus status)
+        {
+            var record = await dataContext.ApprenticeshipEmploymentVerification
+                .FirstOrDefaultAsync(x => x.ApprenticeshipId == apprenticeshipId)
+                .ConfigureAwait(false);
+
+            if (record == null || record.GetInstalmentCorrelationId(instalment) != correlationId)
+            {
+                return false;
+            }
+
+            record.SetInstalmentStatus(instalment, (byte)status);
+            record.UpdateDate = DateTime.UtcNow;
+
+            await dataContext.SaveChangesAsync().ConfigureAwait(false);
+
+            return true;
+        }
+
         public void Dispose()
         {
             (dataContext as PaymentsDataContext)?.Dispose();

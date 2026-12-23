@@ -1,6 +1,7 @@
 ﻿using AutoMapper;
 using SFA.DAS.Payments.Application.Messaging;
 using SFA.DAS.Payments.DataLocks.Application.Interfaces;
+using SFA.DAS.Payments.DataLocks.Domain.Services.Apprenticeships;
 using SFA.DAS.Payments.DataLocks.Domain.Services.CourseValidation;
 using SFA.DAS.Payments.DataLocks.Domain.Services.LearnerMatching;
 using SFA.DAS.Payments.DataLocks.Messages.Events;
@@ -80,28 +81,80 @@ namespace SFA.DAS.Payments.DataLocks.Application.Services
             }
 
             await RequestPreEmploymentCheck(earningEvent, apprenticeshipsForUln).ConfigureAwait(false);
+            await RequestInstalmentEmploymentChecks(earningEvent, apprenticeshipsForUln).ConfigureAwait(false);
 
             return dataLockEvents;
+        }
+
+        private async Task RequestInstalmentEmploymentChecks(
+            ApprenticeshipContractType1EarningEvent earningEvent,
+            List<ApprenticeshipModel> apprenticeshipsForUln)
+        {
+            var instalments = GetHiringInstalments(earningEvent);
+
+            if (instalments.Count == 0)
+            {
+                return;
+            }
+
+            var apprenticeship = GetLatestApprenticeship(apprenticeshipsForUln);
+
+            foreach (var instalment in instalments)
+            {
+                await hiringPaymentProcessor.RequestInstalmentEmploymentCheckFromEarning(
+                    apprenticeship.Id,
+                    apprenticeship.Uln,
+                    apprenticeship.AccountId,
+                    apprenticeship.EstimatedStartDate,
+                    apprenticeship.ApprenticeshipEmployerType,
+                    earningEvent.AgeAtStartOfLearning,
+                    instalment).ConfigureAwait(false);
+            }
+        }
+
+        private static readonly (IncentiveEarningType Type, EmploymentInstalment Instalment)[] HiringInstalmentTypes =
+        {
+            (IncentiveEarningType.FirstEmployerHiringPayment, EmploymentInstalment.First),
+            (IncentiveEarningType.SecondEmployerHiringPayment, EmploymentInstalment.Second)
+        };
+
+        private static List<EmploymentInstalment> GetHiringInstalments(ApprenticeshipContractType1EarningEvent earningEvent)
+        {
+            return HiringInstalmentTypes
+                .Where(x => HasHiringEarningWithPeriods(earningEvent, x.Type))
+                .Select(x => x.Instalment)
+                .ToList();
+        }
+
+        private static ApprenticeshipModel GetLatestApprenticeship(List<ApprenticeshipModel> apprenticeshipsForUln)
+        {
+            return apprenticeshipsForUln
+                .OrderByDescending(a => a.Id)
+                .First();
+        }
+
+        private static bool HasHiringEarningWithPeriods(ApprenticeshipContractType1EarningEvent earningEvent, params IncentiveEarningType[] types)
+        {
+            return earningEvent.IncentiveEarnings != null
+                && earningEvent.IncentiveEarnings.Exists(x =>
+                    Array.IndexOf(types, x.Type) >= 0
+                    && x.Periods != null
+                    && x.Periods.Count != 0);
         }
 
         private async Task RequestPreEmploymentCheck(
             ApprenticeshipContractType1EarningEvent earningEvent,
             List<ApprenticeshipModel> apprenticeshipsForUln)
         {
-            var containsHiringEarning = earningEvent.IncentiveEarnings != null
-                && earningEvent.IncentiveEarnings.Any(x =>
-                    x.Type is IncentiveEarningType.FirstEmployerHiringPayment or IncentiveEarningType.SecondEmployerHiringPayment
-                    && x.Periods != null
-                    && x.Periods.Count != 0);
-
-            if (!containsHiringEarning)
+            if (!HasHiringEarningWithPeriods(
+                earningEvent,
+                IncentiveEarningType.FirstEmployerHiringPayment,
+                IncentiveEarningType.SecondEmployerHiringPayment))
             {
                 return;
             }
 
-            var apprenticeship = apprenticeshipsForUln
-                .OrderByDescending(a => a.Id)
-                .First();
+            var apprenticeship = GetLatestApprenticeship(apprenticeshipsForUln);
 
             await hiringPaymentProcessor.RequestPreEmploymentCheckFromEarning(
                 apprenticeship.Id,

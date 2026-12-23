@@ -17,6 +17,7 @@ using SFA.DAS.Payments.Application.Repositories;
 using SFA.DAS.Payments.DataLocks.Application.Mapping;
 using SFA.DAS.Payments.DataLocks.Application.Services;
 using SFA.DAS.Payments.DataLocks.Domain.Models;
+using SFA.DAS.Payments.DataLocks.Domain.Services.Apprenticeships;
 using SFA.DAS.Payments.DataLocks.Domain.Services.CourseValidation;
 using SFA.DAS.Payments.DataLocks.Domain.Services.LearnerMatching;
 using SFA.DAS.Payments.DataLocks.Messages.Events;
@@ -585,6 +586,251 @@ namespace SFA.DAS.Payments.DataLocks.Application.UnitTests.Services
             Func<Task> action = () => mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
 
             await action.Should().ThrowAsync<InvalidOperationException>();
+        }
+
+        [Test]
+        public async Task First_Hiring_Earning_Requests_The_First_Instalment_Check_For_Matched_Apprenticeship()
+        {
+            apprenticeships[1].EstimatedStartDate = new DateTime(2026, 10, 2);
+            earningEvent.IncentiveEarnings = new List<IncentiveEarning>
+            {
+                CreateIncentiveEarning(IncentiveEarningType.FirstEmployerHiringPayment, 2)
+            };
+
+            SetupValidation(new List<EarningPeriod>(), new List<EarningPeriod>());
+
+            await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
+
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
+                x => x.RequestInstalmentEmploymentCheckFromEarning(2, Uln, 456, new DateTime(2026, 10, 2), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>(), EmploymentInstalment.First),
+                Times.Once);
+
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
+                x => x.RequestInstalmentEmploymentCheckFromEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>(), EmploymentInstalment.Second),
+                Times.Never);
+        }
+
+        [Test]
+        public async Task Second_Hiring_Earning_Requests_Only_The_Second_Instalment_Check()
+        {
+            earningEvent.IncentiveEarnings = new List<IncentiveEarning>
+            {
+                CreateIncentiveEarning(IncentiveEarningType.SecondEmployerHiringPayment, 1)
+            };
+
+            SetupValidation(new List<EarningPeriod>(), new List<EarningPeriod>());
+
+            await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
+
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
+                x => x.RequestInstalmentEmploymentCheckFromEarning(2, Uln, 456, It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>(), EmploymentInstalment.Second),
+                Times.Once);
+
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
+                x => x.RequestInstalmentEmploymentCheckFromEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>(), EmploymentInstalment.First),
+                Times.Never);
+        }
+
+        [Test]
+        public async Task First_And_Second_Hiring_Earnings_Request_Each_Instalment_Check_Once()
+        {
+            earningEvent.IncentiveEarnings = new List<IncentiveEarning>
+            {
+                CreateIncentiveEarning(IncentiveEarningType.FirstEmployerHiringPayment, 1),
+                CreateIncentiveEarning(IncentiveEarningType.SecondEmployerHiringPayment, 1)
+            };
+
+            SetupValidation(new List<EarningPeriod>(), new List<EarningPeriod>());
+
+            await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
+
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
+                x => x.RequestInstalmentEmploymentCheckFromEarning(2, Uln, 456, It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>(), EmploymentInstalment.First),
+                Times.Once);
+
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
+                x => x.RequestInstalmentEmploymentCheckFromEarning(2, Uln, 456, It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>(), EmploymentInstalment.Second),
+                Times.Once);
+        }
+
+        [Test]
+        public async Task Hiring_Earning_Passes_Employer_Type_And_Age_To_The_Instalment_Request()
+        {
+            apprenticeships[1].ApprenticeshipEmployerType = ApprenticeshipEmployerType.Levy;
+            earningEvent.AgeAtStartOfLearning = 19;
+            earningEvent.IncentiveEarnings = new List<IncentiveEarning>
+            {
+                CreateIncentiveEarning(IncentiveEarningType.FirstEmployerHiringPayment, 1)
+            };
+
+            SetupValidation(new List<EarningPeriod>(), new List<EarningPeriod>());
+
+            await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
+
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
+                x => x.RequestInstalmentEmploymentCheckFromEarning(2, Uln, 456, It.IsAny<DateTime>(), ApprenticeshipEmployerType.Levy, 19, EmploymentInstalment.First),
+                Times.Once);
+        }
+
+        [Test]
+        public async Task Non_Hiring_Incentive_Earning_Does_Not_Request_An_Instalment_Check()
+        {
+            earningEvent.IncentiveEarnings = new List<IncentiveEarning>
+            {
+                CreateIncentiveEarning(IncentiveEarningType.LearningSupport, 1)
+            };
+
+            SetupValidation(new List<EarningPeriod>(), new List<EarningPeriod>());
+
+            await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
+
+            VerifyNoInstalmentCheckRequested();
+        }
+
+        [Test]
+        public async Task Hiring_Earning_With_No_Periods_Does_Not_Request_An_Instalment_Check()
+        {
+            earningEvent.IncentiveEarnings = new List<IncentiveEarning>
+            {
+                CreateIncentiveEarning(IncentiveEarningType.FirstEmployerHiringPayment, 0)
+            };
+
+            SetupValidation(new List<EarningPeriod>(), new List<EarningPeriod>());
+
+            await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
+
+            VerifyNoInstalmentCheckRequested();
+        }
+
+        [Test]
+        public async Task Hiring_Earning_Failing_Data_Lock_Validation_Still_Requests_The_Instalment_Check()
+        {
+            earningEvent.IncentiveEarnings = new List<IncentiveEarning>
+            {
+                CreateIncentiveEarning(IncentiveEarningType.FirstEmployerHiringPayment, 1)
+            };
+
+            learnerMatcherMock
+                .Setup(x => x.MatchLearner(Ukprn, Uln))
+                .ReturnsAsync(() => new LearnerMatchResult
+                {
+                    DataLockErrorCode = null,
+                    Apprenticeships = apprenticeships
+                });
+
+            onProgValidationMock
+                .Setup(x => x.ValidatePeriods(
+                    It.IsAny<long>(),
+                    It.IsAny<long>(),
+                    It.IsAny<List<PriceEpisode>>(),
+                    It.IsAny<List<EarningPeriod>>(),
+                    It.IsAny<TransactionType>(),
+                    It.IsAny<List<ApprenticeshipModel>>(),
+                    It.IsAny<LearningAim>(),
+                    It.IsAny<int>()))
+                .Returns((long ukprn, long uln, List<PriceEpisode> priceEpisodes, List<EarningPeriod> periods,
+                    TransactionType type, List<ApprenticeshipModel> matched, LearningAim learningAim, int year) =>
+                    (new List<EarningPeriod>(), periods));
+
+            await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
+
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
+                x => x.RequestInstalmentEmploymentCheckFromEarning(2, Uln, 456, It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>(), EmploymentInstalment.First),
+                Times.Once);
+        }
+
+        [Test]
+        public async Task Hiring_Earning_When_Learner_Is_Not_Matched_Does_Not_Request_An_Instalment_Check()
+        {
+            earningEvent.IncentiveEarnings = new List<IncentiveEarning>
+            {
+                CreateIncentiveEarning(IncentiveEarningType.FirstEmployerHiringPayment, 1)
+            };
+
+            learnerMatcherMock
+                .Setup(x => x.MatchLearner(Ukprn, Uln))
+                .ReturnsAsync(() => new LearnerMatchResult
+                {
+                    DataLockErrorCode = DataLockErrorCode.DLOCK_01,
+                    Apprenticeships = new List<ApprenticeshipModel>()
+                });
+
+            await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
+
+            VerifyNoInstalmentCheckRequested();
+        }
+
+        [Test]
+        public async Task Pre_Employment_Check_Is_Requested_Before_The_Instalment_Check()
+        {
+            var calls = new List<string>();
+
+            earningEvent.IncentiveEarnings = new List<IncentiveEarning>
+            {
+                CreateIncentiveEarning(IncentiveEarningType.FirstEmployerHiringPayment, 1)
+            };
+
+            SetupValidation(new List<EarningPeriod>(), new List<EarningPeriod>());
+
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>()
+                .Setup(x => x.RequestPreEmploymentCheckFromEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()))
+                .Callback(() => calls.Add("pre-employment"))
+                .Returns(Task.CompletedTask);
+
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>()
+                .Setup(x => x.RequestInstalmentEmploymentCheckFromEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>(), It.IsAny<EmploymentInstalment>()))
+                .Callback(() => calls.Add("instalment"))
+                .Returns(Task.CompletedTask);
+
+            await mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
+
+            calls.Should().Equal("pre-employment", "instalment");
+        }
+
+        [Test]
+        public async Task Instalment_Check_Is_Not_Requested_When_The_Pre_Employment_Request_Fails()
+        {
+            earningEvent.IncentiveEarnings = new List<IncentiveEarning>
+            {
+                CreateIncentiveEarning(IncentiveEarningType.FirstEmployerHiringPayment, 1)
+            };
+
+            SetupValidation(new List<EarningPeriod>(), new List<EarningPeriod>());
+
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>()
+                .Setup(x => x.RequestPreEmploymentCheckFromEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>()))
+                .ThrowsAsync(new InvalidOperationException("Request failure"));
+
+            Func<Task> action = () => mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
+
+            await action.Should().ThrowAsync<InvalidOperationException>();
+            VerifyNoInstalmentCheckRequested();
+        }
+
+        [Test]
+        public async Task Hiring_Earning_When_Instalment_Request_Fails_Propagates_The_Exception()
+        {
+            earningEvent.IncentiveEarnings = new List<IncentiveEarning>
+            {
+                CreateIncentiveEarning(IncentiveEarningType.FirstEmployerHiringPayment, 1)
+            };
+
+            SetupValidation(new List<EarningPeriod>(), new List<EarningPeriod>());
+
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>()
+                .Setup(x => x.RequestInstalmentEmploymentCheckFromEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>(), It.IsAny<EmploymentInstalment>()))
+                .ThrowsAsync(new InvalidOperationException("Request failure"));
+
+            Func<Task> action = () => mocker.Create<DataLockProcessor>().GetPaymentEvents(earningEvent, default);
+
+            await action.Should().ThrowAsync<InvalidOperationException>();
+        }
+
+        private void VerifyNoInstalmentCheckRequested()
+        {
+            mocker.Mock<IApprenticeshipHiringPaymentProcessor>().Verify(
+                x => x.RequestInstalmentEmploymentCheckFromEarning(It.IsAny<long>(), It.IsAny<long>(), It.IsAny<long>(), It.IsAny<DateTime>(), It.IsAny<ApprenticeshipEmployerType>(), It.IsAny<int?>(), It.IsAny<EmploymentInstalment>()),
+                Times.Never);
         }
 
         private static IncentiveEarning CreateIncentiveEarning(IncentiveEarningType type, byte periods)
